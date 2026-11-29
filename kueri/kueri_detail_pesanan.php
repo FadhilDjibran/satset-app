@@ -77,3 +77,37 @@ function cariKesepakatan(int $idPesanan): ?array
     $perintah->execute(['id' => $idPesanan]);
     return $perintah->fetch() ?: null;
 }
+
+function pendapatanPerjalananSelesai(int $idDriver, array $periode, int $batas, int $offset): array
+{
+    $from = " FROM pesanan p JOIN detail_pesanan d USING (id_pesanan)
+        WHERE p.status = 'selesai' AND d.waktu_selesai IS NOT NULL AND p.id_driver = :driver";
+    if (isset($periode['mulai'])) {
+        $from .= ' AND d.waktu_selesai >= :mulai';
+    }
+    if (isset($periode['akhir'])) {
+        $from .= ' AND d.waktu_selesai <= :akhir';
+    }
+    $parameter = ['driver' => $idDriver, ...$periode];
+    $ringkasan = koneksiDatabase()->prepare("SELECT COUNT(*) AS jumlah_perjalanan,
+        IF(COUNT(*) = 0, 0, SUM(p.harga_disepakati)) AS total_harga_disepakati,
+        IF(COUNT(*) = 0, 0, SUM(d.nominal_komisi)) AS total_komisi_diketahui,
+        IF(COUNT(*) = 0, 0, SUM(d.pendapatan_bersih)) AS total_bersih_diketahui,
+        COUNT(CASE WHEN d.status_komisi = 'tertunda' THEN 1 END) AS jumlah_tertunda,
+        IF(COUNT(CASE WHEN d.status_komisi = 'tertunda' THEN 1 END) = 0, 0,
+            SUM(CASE WHEN d.status_komisi = 'tertunda' THEN d.nominal_komisi END)) AS nominal_tertunda_diketahui,
+        COUNT(*) - COUNT(CASE WHEN d.persen_komisi IS NOT NULL AND d.nominal_komisi IS NOT NULL
+            AND d.pendapatan_bersih IS NOT NULL THEN 1 END) AS jumlah_belum_lengkap" . $from);
+    $ringkasan->execute($parameter);
+    $daftar = koneksiDatabase()->prepare('SELECT p.id_pesanan, p.harga_disepakati, d.nominal_komisi,
+        d.persen_komisi, d.pendapatan_bersih, d.status_komisi, d.waktu_selesai' . $from
+        . " ORDER BY d.waktu_selesai DESC, p.id_pesanan DESC LIMIT {$batas} OFFSET {$offset}");
+    $daftar->execute($parameter);
+    return ['ringkasan' => $ringkasan->fetch(), 'perjalanan' => $daftar->fetchAll()];
+}
+
+function tandaiKomisiDipotong(int $idPesanan): void
+{
+    koneksiDatabase()->prepare("UPDATE detail_pesanan SET status_komisi = 'dipotong' WHERE id_pesanan = :id")
+        ->execute(['id' => $idPesanan]);
+}

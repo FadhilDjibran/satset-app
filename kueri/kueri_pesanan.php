@@ -157,3 +157,12 @@ function tetapkanDriverPesanan(int $idPesanan, int $idDriver, int $idKendaraan, 
     $perintah->execute(['driver' => $idDriver, 'kendaraan' => $idKendaraan, 'harga' => $harga, 'pesanan' => $idPesanan]);
     return $perintah->rowCount() === 1;
 }
+
+/** Kunci pesanan sebelum detail dan dompet untuk pelunasan otomatis. */
+function kunciPesananSelesaiDriver(int $idDriver): array
+{
+    $perintah = koneksiDatabase()->prepare("SELECT id_pesanan FROM pesanan
+        WHERE id_driver = :driver AND status = 'selesai' ORDER BY id_pesanan FOR UPDATE");
+    $perintah->execute(['driver' => $idDriver]);
+    return $perintah->fetchAll(PDO::FETCH_COLUMN);
+}

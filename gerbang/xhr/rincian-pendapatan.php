@@ -1,9 +1,31 @@
 <?php
 /**
- * Hitung harga, komisi, dan pendapatan bersih.
+ * Rincian pendapatan perjalanan selesai.
  * Modul : Dompet
  * Peran : Driver
- * FR    : FR-23
- * BR    : BR-22, BR-23, BR-24
  */
 
+require_once __DIR__ . '/../../rangka/penjaga.php';
+require_once __DIR__ . '/../../rangka/request.php';
+require_once __DIR__ . '/../../logika/dompet.php';
+
+$request = new Request();
+if ($request->method() !== 'GET') {
+    header('Allow: GET');
+    kirimJson(405, ['berhasil' => false, 'pesan' => 'Gunakan metode GET.']);
+}
+
+try {
+    $pengguna = wajibLogin('driver');
+    session_write_close();
+
+    $data = ambilPendapatanDriver($pengguna, $_GET);
+    kirimJson(200, ['berhasil' => true, 'data' => $data]);
+} catch (AksesDompetDitolak $exception) {
+    kirimJson(403, ['berhasil' => false, 'pesan' => $exception->getMessage()]);
+} catch (InvalidArgumentException $exception) {
+    kirimJson(422, ['berhasil' => false, 'pesan' => $exception->getMessage()]);
+} catch (Throwable $exception) {
+    error_log((string) $exception);
+    kirimJson(500, ['berhasil' => false, 'pesan' => 'Data dompet belum dapat diproses.']);
+}

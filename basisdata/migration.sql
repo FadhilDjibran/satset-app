@@ -43,6 +43,10 @@ ALTER TABLE tawaran DROP CHECK ck_tawaran_ronde,
     ADD CONSTRAINT ck_tawaran_ronde CHECK (ronde BETWEEN 0 AND 3);
 */
 
+-- PEMBARUAN DOMPET: jalankan ALTER TABLE sekali pada database lama.
+/*
+ALTER TABLE transaksi
+*/
 SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 -- Mode ketat agar nilai tidak valid ditolak, bukan dipotong diam-diam

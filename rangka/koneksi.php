@@ -30,8 +30,24 @@ function koneksiDatabase(): PDO
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+07:00'",
     ]);
 
     return $pdo;
 }
 
+function dalamTransaksiDatabase(callable $aksi): mixed
+{
+    $db = koneksiDatabase();
+    $db->beginTransaction();
+    try {
+        $hasil = $aksi();
+        $db->commit();
+        return $hasil;
+    } catch (Throwable $exception) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $exception;
+    }
+}

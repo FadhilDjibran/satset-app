@@ -67,11 +67,6 @@ function selesaikanKomisiPerjalanan(array $pesanan, array $detail): void
     catatPerjalananSelesai($idPesanan, $statusKomisi);
 }
 
-function komisiPerjalananLengkap(array $detail): bool
-{
-    return isset($detail['persen_komisi'], $detail['nominal_komisi'], $detail['pendapatan_bersih']);
-}
-
 function wajibPesananPerjalanan(int $idPengguna, string $peran, int $idPesanan, bool $kunci = false): array
 {
     $pesanan = match ($peran) {

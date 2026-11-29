@@ -7,6 +7,7 @@
  * BR    : BR-05, BR-07, BR-32, BR-33, BR-34
  */
 
+require_once __DIR__ . '/../rangka/validasi.php';
 require_once __DIR__ . '/peta.php';
 require_once __DIR__ . '/driver.php';
 require_once __DIR__ . '/../kueri/kueri_pesanan.php';
@@ -315,27 +316,12 @@ function validasiTeksPesanan(mixed $nilai, string $kolom, int $maks): ?string
 
 function validasiBilanganPesanan(mixed $nilai, string $kolom, int $min, int $maks): int
 {
-    if ((!is_int($nilai) && !is_string($nilai)) || ($angka = filter_var($nilai, FILTER_VALIDATE_INT,
-        ['options' => ['min_range' => $min, 'max_range' => $maks]])) === false) {
-        throw new InvalidArgumentException("{$kolom} harus berupa bilangan bulat antara {$min} dan {$maks}.");
-    }
-    return $angka;
+    return validasiBilanganBulat($nilai, $kolom, $min, $maks);
 }
 
 function dalamTransaksiPesanan(callable $aksi): mixed
 {
-    $db = koneksiDatabase();
-    $db->beginTransaction();
-    try {
-        $hasil = $aksi();
-        $db->commit();
-        return $hasil;
-    } catch (Throwable $exception) {
-        if ($db->inTransaction()) {
-            $db->rollBack();
-        }
-        throw $exception;
-    }
+    return dalamTransaksiDatabase($aksi);
 }
 
 function aksiAwalPesanan(int $maksRonde, ?array $terbaru): array
