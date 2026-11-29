@@ -42,3 +42,24 @@ function catatWaktuBatalPesanan(int $idPesanan): void
         WHERE id_pesanan = :id');
     $perintah->execute(['id' => $idPesanan]);
 }
+
+function simpanKomisiKesepakatan(int $idPesanan, string $persen, int $komisi, int $bersih): void
+{
+    $perintah = koneksiDatabase()->prepare('UPDATE detail_pesanan SET persen_komisi = :persen,
+        nominal_komisi = :komisi, pendapatan_bersih = :bersih, waktu_disepakati = CURRENT_TIMESTAMP
+        WHERE id_pesanan = :id');
+    $perintah->execute(['persen' => $persen, 'komisi' => $komisi, 'bersih' => $bersih, 'id' => $idPesanan]);
+    if ($perintah->rowCount() !== 1) {
+        throw new RuntimeException('Detail pesanan untuk kesepakatan tidak tersedia.');
+    }
+}
+
+function cariKesepakatan(int $idPesanan): ?array
+{
+    $perintah = koneksiDatabase()->prepare('SELECT p.id_pesanan, p.id_driver, p.id_kendaraan, p.harga_disepakati,
+        d.waktu_disepakati, d.persen_komisi, d.nominal_komisi, d.pendapatan_bersih
+        FROM pesanan p JOIN detail_pesanan d USING (id_pesanan)
+        WHERE p.id_pesanan = :id AND p.harga_disepakati IS NOT NULL');
+    $perintah->execute(['id' => $idPesanan]);
+    return $perintah->fetch() ?: null;
+}

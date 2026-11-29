@@ -31,7 +31,7 @@ try {
         throw new InvalidArgumentException('Negosiasi tidak menerima file.');
     }
     $data = kirimTawaran((int) $pengguna['id_pengguna'], $pengguna['peran'], $input);
-    kirimJson($input['aksi'] === 'tolak' ? 200 : 201, ['berhasil' => true, 'data' => $data]);
+    kirimJson(in_array($input['aksi'], ['kirim', 'tawar_balik'], true) ? 201 : 200, ['berhasil' => true, 'data' => $data]);
 } catch (FormatRequestTidakDidukung $exception) {
     kirimJson(415, ['berhasil' => false, 'pesan' => $exception->getMessage()]);
 } catch (KonflikPesanan | KonflikKetersediaanDriver $exception) {

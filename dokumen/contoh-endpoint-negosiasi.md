@@ -27,16 +27,16 @@ Saat membuat pesanan, backend menyalin `pengaturan.maks_ronde` (1–3) ke `pesan
 
 Ketiga aksi memakai `POST kirim-tawaran.php`. Pilih **Body → raw → JSON**, **x-www-form-urlencoded**, atau **form-data** dengan field teks. Setiap contoh berisi semua field yang diterima untuk aksinya. Identitas dan peran berasal dari sesi.
 
-**Driver mengajukan Rp35.000**. Harga boleh sama dengan `harga_ajuan`. Harga awal penumpang merupakan ronde 0.
+**Driver mengajukan Rp35.000**. Harga boleh sama dengan `harga_ajuan`. Harga awal penumpang memakai ronde 0. Maksimal ronde mengikuti maks_ronde, sehingga nilai 3 mengizinkan driver menawar di ronde 1 dan 3.
 
 ```json
 {"aksi":"kirim","id_pesanan":8,"harga":35000}
 ```
 
-Respons 201 untuk ronde pertama pada pesanan dengan batas dua ronde.
+Respons 201 untuk kesempatan kedua pada pesanan dengan batas ronde 2.
 
 ```json
-{"berhasil":true,"data":{"id_tawaran":12,"id_pesanan":8,"id_driver":4,"ronde":1,"pengaju":"driver","harga":35000,"status":"menunggu","tawaran_terakhir":false,"dibuat_pada":"2026-11-29 10:00:10"}}
+{"berhasil":true,"data":{"id_tawaran":12,"id_pesanan":8,"id_driver":4,"ronde":1,"kesempatan":2,"batas_kesempatan":3,"pengaju":"driver","harga":35000,"status":"menunggu","tawaran_terakhir":false,"dibuat_pada":"2026-11-29 10:00:10"}}
 ```
 
 **Penumpang menawar balik Rp32.000** dengan merujuk ID tawaran driver.
@@ -48,7 +48,7 @@ Respons 201 untuk ronde pertama pada pesanan dengan batas dua ronde.
 Respons 201. Dalam transaksi yang sama, tawaran 12 berubah menjadi `diganti`.
 
 ```json
-{"berhasil":true,"data":{"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"pengaju":"penumpang","harga":32000,"status":"menunggu","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"}}
+{"berhasil":true,"data":{"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"kesempatan":3,"batas_kesempatan":3,"pengaju":"penumpang","harga":32000,"status":"menunggu","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"}}
 ```
 
 **Driver menolak tawaran penumpang**. Penolakan juga dapat dilakukan oleh penumpang ketika driver mengajukan tawaran terakhir yang masih menunggu.
@@ -60,10 +60,10 @@ Respons 201. Dalam transaksi yang sama, tawaran 12 berubah menjadi `diganti`.
 Respons 200. Baris tawaran yang sama berubah status.
 
 ```json
-{"berhasil":true,"data":{"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"pengaju":"penumpang","harga":32000,"status":"ditolak","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"}}
+{"berhasil":true,"data":{"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"kesempatan":3,"batas_kesempatan":3,"pengaju":"penumpang","harga":32000,"status":"ditolak","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"}}
 ```
 
-Penolakan menutup pasangan pesanan dan driver tersebut secara permanen. Driver lain tetap memiliki giliran dan batas ronde masing-masing. Aksi `terima`, penetapan driver, dan harga final akan tersedia pada modul **Kesepakatan**.
+Penolakan menutup pasangan pesanan dan driver tersebut secara permanen. Driver lain tetap memiliki giliran dan batas ronde masing-masing. Penerimaan harga dan penetapan driver dijelaskan dalam [panduan Kesepakatan](contoh-endpoint-kesepakatan.md).
 
 ## Polling dan tombol FE
 
@@ -79,17 +79,17 @@ Contoh `GET pantau-tawaran.php?id_pesanan=8` dari sesi driver setelah tawar bali
     "pasangan": [{
       "driver": {"id_driver":4,"nama":"Budi Santoso","foto_url":null},
       "riwayat": [
-        {"id_tawaran":12,"id_pesanan":8,"id_driver":4,"ronde":1,"pengaju":"driver","harga":35000,"status":"diganti","tawaran_terakhir":false,"dibuat_pada":"2026-11-29 10:00:10"},
-        {"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"pengaju":"penumpang","harga":32000,"status":"menunggu","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"}
+        {"id_tawaran":12,"id_pesanan":8,"id_driver":4,"ronde":1,"kesempatan":2,"batas_kesempatan":3,"pengaju":"driver","harga":35000,"status":"diganti","tawaran_terakhir":false,"dibuat_pada":"2026-11-29 10:00:10"},
+        {"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"kesempatan":3,"batas_kesempatan":3,"pengaju":"penumpang","harga":32000,"status":"menunggu","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"}
       ],
-      "tawaran_terbaru": {"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"pengaju":"penumpang","harga":32000,"status":"menunggu","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"},
-      "aksi_diizinkan": ["tolak"]
+      "tawaran_terbaru": {"id_tawaran":13,"id_pesanan":8,"id_driver":4,"ronde":2,"kesempatan":3,"batas_kesempatan":3,"pengaju":"penumpang","harga":32000,"status":"menunggu","tawaran_terakhir":true,"dibuat_pada":"2026-11-29 10:00:20"},
+      "aksi_diizinkan": ["terima","tolak"]
     }]
   }
 }
 ```
 
-- Pada ronde di bawah batas, lawan pengaju melihat `["tawar_balik","tolak"]`. Pengaju melihat `[]`. Pada ronde batas, lawan hanya melihat `["tolak"]`.
+- Pada ronde di bawah batas, lawan pengaju melihat `["terima","tawar_balik","tolak"]`. Pengaju melihat `[]`. Pada ronde batas, lawan hanya melihat `["terima","tolak"]`.
 - Pemilik yang belum mendapat tawaran menerima 200 dengan `pasangan: []`. Driver yang belum ikut mendapat 404. Admin mendapat 403.
 - `sisa_detik` dihitung dari `batas_waktu` dan jam database, paling sedikit nol. Tawaran tidak memperpanjang waktu. Pembatalan menutup semua tawaran menunggu menjadi `ditolak`. Setelah batas waktu tercapai, pemeriksaan pesanan mengubah pesanan dan tawaran menunggu menjadi `kedaluwarsa`. Riwayat masih dapat dibaca dan `aksi_diizinkan` kosong.
 - Saat tawaran pertama, backend memeriksa akun aktif, status online, kendaraan aktif, posisi terbaru, radius jemput, dan perjalanan aktif. Untuk respons berikutnya, backend memeriksa peserta, akun aktif, ketersediaan driver dari perjalanan lain, status pesanan, batas waktu, giliran, dan harga. Posisi GPS yang sudah lama tidak menggugurkan pasangan yang sedang bernegosiasi.

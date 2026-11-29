@@ -17,17 +17,18 @@ function kirimTawaran(int $idPengguna, string $peran, array $input): array
     $kolom = match ($aksi) {
         'kirim' => ['aksi', 'id_pesanan', 'harga'],
         'tawar_balik' => ['aksi', 'id_tawaran', 'harga'],
-        'tolak' => ['aksi', 'id_tawaran'],
+        'terima_awal', 'tolak_awal' => ['aksi', 'id_pesanan'],
+        'terima', 'tolak' => ['aksi', 'id_tawaran'],
         default => throw new InvalidArgumentException('Aksi negosiasi tidak dikenal.'),
     };
     if (array_diff_key($input, array_flip($kolom)) !== []) {
         throw new InvalidArgumentException('Field tidak sesuai dengan aksi negosiasi.');
     }
-    $harga = $aksi === 'tolak' ? null : validasiBilanganPesanan($input['harga'] ?? null, 'harga', 1, 2147483647);
+    $harga = !in_array('harga', $kolom, true) ? null : validasiBilanganPesanan($input['harga'] ?? null, 'harga', 1, 2147483647);
     $idTawaran = null;
-    if ($aksi === 'kirim') {
+    if (in_array('id_pesanan', $kolom, true)) {
         if ($peran !== 'driver') {
-            throw new AksesPesananDitolak('Tawaran pertama hanya dapat dikirim oleh driver.');
+            throw new AksesPesananDitolak('Hanya driver yang dapat merespons harga awal.');
         }
         $idDriver = $idPengguna;
         $idPesanan = validasiBilanganPesanan($input['id_pesanan'] ?? null, 'id_pesanan', 1, 4294967295);
@@ -49,66 +50,92 @@ function kirimTawaran(int $idPengguna, string $peran, array $input): array
     }
 
     // Pencarian ID di atas tidak membuka snapshot transaksi. Semua keputusan memakai data setelah kunci.
-    $hasil = dalamTransaksiPesanan(static function () use ($idPenumpang, $idPesanan, $idDriver, $idTawaran, $aksi, $peran, $harga): ?array {
-        $penumpangAktif = kunciPenumpangAktif($idPenumpang);
-        $pesanan = wajibPesananMilikPenumpang($idPenumpang, $idPesanan, true);
-        $driver = cariKetersediaanDriverAktif($idDriver, true);
-        if ($aksi === 'kirim') {
-            cariIdKendaraanAktifDriver($idDriver, true);
-        }
-        if (kedaluwarsakanPesananJikaLewatBatas($idPenumpang, $idPesanan)) {
-            return null;
-        }
-        if ($pesanan['status'] !== 'mencari_driver') {
-            throw new KonflikPesanan('Pesanan sudah tidak mencari driver.');
-        }
-        if (!$penumpangAktif || $driver === null) {
-            throw new KonflikPesanan('Akun peserta negosiasi sudah tidak aktif.');
-        }
-
-        $terbaru = cariTawaranTerbaru($idPesanan, $idDriver);
-        if ($aksi === 'kirim') {
-            if ($terbaru !== null) {
-                throw new KonflikPesanan('Driver sudah mengirim tawaran pada pesanan ini.');
+    try {
+        $hasil = dalamTransaksiPesanan(static function () use ($idPenumpang, $idPesanan, $idDriver, $idTawaran, $aksi, $peran, $harga): ?array {
+            $penumpangAktif = kunciPenumpangAktif($idPenumpang);
+            $pesanan = wajibPesananMilikPenumpang($idPenumpang, $idPesanan, true);
+            $driver = cariKetersediaanDriverAktif($idDriver, true);
+            $menerima = in_array($aksi, ['terima', 'terima_awal'], true);
+            $idKendaraan = ($idTawaran === null || $menerima) ? cariIdKendaraanAktifDriver($idDriver, true) : null;
+            if (kedaluwarsakanPesananJikaLewatBatas($idPenumpang, $idPesanan)) {
+                return null;
             }
-            $kandidat = cariKandidatPesananDriver($idDriver, 1, 0, $idPesanan);
-            $detail = $kandidat[0] ?? null;
-        } else {
-            wajibResponsTawaran($terbaru, $idTawaran, $idDriver, $peran, $aksi);
-            $detail = $aksi === 'tolak' ? null : cariRentangHargaPesanan($idPesanan);
-        }
-        if (kedaluwarsakanPesananJikaLewatBatas($idPenumpang, $idPesanan)) {
-            return null;
-        }
-        if ($harga !== null) {
-            if ($detail === null) {
-                if ($aksi === 'kirim') {
-                    throw new PesananTidakDitemukan('Pesanan tidak tersedia dalam radius driver.');
+            $terbaru = cariTawaranTerbaru($idPesanan, $idDriver);
+            if ($pesanan['status'] !== 'mencari_driver') {
+                if ($menerima && $pesanan['id_driver'] === $idDriver && $terbaru !== null
+                    && $terbaru['status'] === 'diterima' && $terbaru['pengaju'] !== $peran) {
+                    $hargaAwal = $terbaru['ronde'] === 0 && $terbaru['pengaju'] === 'penumpang';
+                    if (($hargaAwal && $aksi === 'terima_awal') || (!$hargaAwal && $idTawaran === $terbaru['id_tawaran'])) {
+                        return cariKesepakatan($idPesanan);
+                    }
                 }
-                throw new RuntimeException('Rentang harga pesanan tidak tersedia.');
+                throw new KonflikPesanan('Pesanan sudah tidak mencari driver.');
             }
-            if ($harga < $detail['harga_min'] || $harga > $detail['harga_maks']) {
+            if (!$penumpangAktif || $driver === null) {
+                throw new KonflikPesanan('Akun peserta negosiasi sudah tidak aktif.');
+            }
+            if ($idTawaran === null) {
+                if (!in_array($aksi, aksiAwalPesanan($pesanan['maks_ronde'], $terbaru), true)) {
+                    throw new KonflikPesanan('Kesempatan untuk aksi awal ini sudah tertutup.');
+                }
+                $kandidat = cariKandidatPesananDriver($idDriver, 1, 0, $idPesanan);
+                $detail = $kandidat[0] ?? null;
+            } else {
+                wajibResponsTawaran($terbaru, $idTawaran, $idDriver, $peran, $aksi);
+                $detail = $harga === null ? null : cariRentangHargaPesanan($idPesanan);
+            }
+            if (kedaluwarsakanPesananJikaLewatBatas($idPenumpang, $idPesanan)) {
+                return null;
+            }
+            if ($idTawaran === null && $detail === null) {
+                throw new PesananTidakDitemukan('Pesanan tidak tersedia dalam radius driver.');
+            }
+            if ($harga !== null && ($detail === null || $harga < $detail['harga_min'] || $harga > $detail['harga_maks'])) {
+                if ($detail === null) {
+                    throw new RuntimeException('Rentang harga pesanan tidak tersedia.');
+                }
                 throw new InvalidArgumentException("harga harus antara Rp{$detail['harga_min']} dan Rp{$detail['harga_maks']}.");
             }
-        }
-        if ($idTawaran !== null && !ubahStatusTawaranMenunggu($idTawaran, $aksi === 'tolak' ? 'ditolak' : 'diganti')) {
-            throw new KonflikPesanan('Tawaran sudah berubah.');
-        }
-        if ($aksi !== 'tolak') {
-            try {
-                tambahTawaran($idPesanan, $idDriver, ($terbaru['ronde'] ?? 0) + 1, $pesanan['maks_ronde'], $peran, $harga);
-            } catch (PDOException $exception) {
-                if (($exception->errorInfo[1] ?? null) === 1062
-                    && str_contains($exception->errorInfo[2] ?? '', 'uq_tawaran_ronde')) {
-                    throw new KonflikPesanan('Ronde ini sudah terisi.', 0, $exception);
+            if ($menerima) {
+                if ($idKendaraan === null) {
+                    throw new KonflikPesanan('Driver memerlukan kendaraan aktif untuk menerima pesanan.');
                 }
-                throw $exception;
+                $hargaFinal = $terbaru['harga'] ?? $pesanan['harga_ajuan'];
+                if (!tetapkanDriverPesanan($idPesanan, $idDriver, $idKendaraan, $hargaFinal)) {
+                    kedaluwarsakanPesananJikaLewatBatas($idPenumpang, $idPesanan);
+                    return null;
+                }
+                catatKomisiKesepakatan($idPesanan, $hargaFinal);
             }
+            if ($aksi === 'terima_awal' || $aksi === 'tolak_awal') {
+                tambahTawaran($idPesanan, $idDriver, 0, $pesanan['maks_ronde'], 'penumpang',
+                    $pesanan['harga_ajuan'], $menerima ? 'diterima' : 'ditolak');
+            } else {
+                $status = match ($aksi) {
+                    'tolak' => 'ditolak',
+                    'terima' => 'diterima',
+                    default => 'diganti',
+                };
+                if ($idTawaran !== null && !ubahStatusTawaranMenunggu($idTawaran, $status)) {
+                    throw new KonflikPesanan('Tawaran sudah berubah.');
+                }
+                if ($harga !== null) {
+                    tambahTawaran($idPesanan, $idDriver, ($terbaru['ronde'] ?? 0) + 1, $pesanan['maks_ronde'], $peran, $harga);
+                }
+            }
+            if ($menerima) {
+                tutupTawaranMenunggu($idPesanan, false);
+                return cariKesepakatan($idPesanan);
+            }
+            return sajikanTawaran(cariTawaranTerbaru($idPesanan, $idDriver));
+        });
+    } catch (PDOException $exception) {
+        if (($exception->errorInfo[1] ?? null) === 1062
+            && preg_match('/uq_tawaran_ronde|uq_tawaran_satu_diterima|uq_pesanan_driver_aktif/', $exception->errorInfo[2] ?? '')) {
+            throw new KonflikPesanan('Tawaran atau penugasan driver sudah berubah.', 0, $exception);
         }
-        $tawaran = cariTawaranTerbaru($idPesanan, $idDriver);
-        $tawaran['tawaran_terakhir'] = (bool) $tawaran['tawaran_terakhir'];
-        return $tawaran;
-    });
+        throw $exception;
+    }
     if ($hasil === null) {
         throw new KonflikPesanan('Pesanan sudah kedaluwarsa.');
     }
@@ -127,7 +154,7 @@ function aksiResponsTawaran(array $tawaran, string $peran): array
     if ($tawaran['status'] !== 'menunggu' || $tawaran['pengaju'] === $peran) {
         return [];
     }
-    return $tawaran['tawaran_terakhir'] ? ['tolak'] : ['tawar_balik', 'tolak'];
+    return $tawaran['tawaran_terakhir'] ? ['terima', 'tolak'] : ['terima', 'tawar_balik', 'tolak'];
 }
 
 function wajibResponsTawaran(?array $terbaru, int $idTawaran, int $idDriver, string $peran, string $aksi): void
@@ -171,15 +198,53 @@ function pantauTawaran(int $idPengguna, string $peran, int $idPesanan): array
                 'driver' => ['id_driver' => $id, 'nama' => $baris['nama'], 'foto_url' => $baris['foto_url']],
                 'riwayat' => [],
             ];
-            unset($baris['nama'], $baris['foto_url'], $baris['status_akun'], $baris['driver_sibuk']);
-            $baris['tawaran_terakhir'] = (bool) $baris['tawaran_terakhir'];
+            $kendaraanAktif = (bool) $baris['kendaraan_aktif'];
+            unset($baris['kendaraan_aktif'], $baris['nama'], $baris['foto_url'], $baris['status_akun'], $baris['driver_sibuk']);
+            $baris = sajikanTawaran($baris);
             $pasangan[$id]['riwayat'][] = $baris;
             $pasangan[$id]['tawaran_terbaru'] = $baris;
-            $pasangan[$id]['aksi_diizinkan'] = $bolehMerespons ? aksiResponsTawaran($baris, $peran) : [];
+            $aksi = $bolehMerespons ? aksiResponsTawaran($baris, $peran) : [];
+            $pasangan[$id]['aksi_diizinkan'] = $kendaraanAktif ? $aksi : array_values(array_diff($aksi, ['terima']));
         }
-        unset($pesanan['id_penumpang']);
+        $pesanan['kesempatan_awal'] = 1;
+        $pesanan['kesepakatan'] = $pesanan['id_driver'] !== null && ($idDriver === null || $pesanan['id_driver'] === $idDriver)
+            ? cariKesepakatan($idPesanan) : null;
+        if ($pesanan['kesepakatan'] !== null) {
+            $sepakat = $pesanan['kesepakatan'];
+            $driver = cariPengguna($sepakat['id_driver']);
+            $kendaraan = $sepakat['id_kendaraan'] === null ? null : cariKendaraan($sepakat['id_kendaraan']);
+            $pesanan['kesepakatan']['driver'] = array_intersect_key($driver, array_flip(['nama', 'foto_url']));
+            $pesanan['kesepakatan']['kendaraan'] = $kendaraan === null ? null : array_intersect_key($kendaraan,
+                array_flip(['merek', 'model', 'warna', 'plat_nomor', 'foto_url']));
+        }
+        unset($pesanan['id_penumpang'], $pesanan['id_driver']);
         return [...$pesanan, 'penumpang' => ['nama' => $penumpang['nama'], 'foto_url' => $penumpang['foto_url']],
             'pasangan' => array_values($pasangan)];
     });
 }
 
+function catatKomisiKesepakatan(int $idPesanan, int $harga): void
+{
+    $persen = ambilNilaiPengaturan('persen_komisi');
+    if ($persen === null || !preg_match('/^\d+(?:\.\d{1,2})?$/D', $persen)) {
+        throw new RuntimeException('Pengaturan persen_komisi tidak valid.');
+    }
+    [$utuh, $pecahan] = array_pad(explode('.', $persen), 2, '');
+    if ((int) $utuh > 100) {
+        throw new RuntimeException('Persentase komisi melebihi 100.');
+    }
+    $basisPoin = (int) $utuh * 100 + (int) str_pad($pecahan, 2, '0');
+    if ($basisPoin > 10000) {
+        throw new RuntimeException('Persentase komisi melebihi 100.');
+    }
+    $komisi = intdiv($harga * $basisPoin + 5000, 10000);
+    simpanKomisiKesepakatan($idPesanan, $persen, $komisi, $harga - $komisi);
+}
+
+function sajikanTawaran(array $baris): array
+{
+    $baris['kesempatan'] = $baris['ronde'] + 1;
+    $baris['batas_kesempatan'] = $baris['maks_ronde'] + 1;
+    $baris['tawaran_terakhir'] = (bool) $baris['tawaran_terakhir'];
+    return $baris;
+}

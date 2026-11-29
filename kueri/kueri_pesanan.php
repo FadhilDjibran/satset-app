@@ -14,7 +14,7 @@ const KOLOM_PESANAN = 'p.id_pesanan, p.id_penumpang, p.id_driver, p.id_kendaraan
 
 function cariPesananNegosiasi(int $idPesanan, bool $kunci = false): ?array
 {
-    $sql = 'SELECT id_pesanan, id_penumpang, status, batas_waktu, harga_ajuan, maks_ronde,
+    $sql = 'SELECT id_pesanan, id_penumpang, id_driver, status, batas_waktu, harga_ajuan, maks_ronde,
         GREATEST(0, TIMESTAMPDIFF(SECOND, CURRENT_TIMESTAMP, batas_waktu)) AS sisa_detik
         FROM pesanan WHERE id_pesanan = :id';
     $perintah = koneksiDatabase()->prepare($sql . ($kunci ? ' FOR UPDATE' : ''));
@@ -40,7 +40,7 @@ function adaPesananAktifDriver(int $idDriver): bool
 function cariPesananSekitar(float $lat, float $lng, float $radiusKm, int $batas, int $offset, ?int $idPesanan = null): array
 {
     // Haversine memakai radius bumi rata-rata dalam km. Batasi argumen ASIN untuk galat pembulatan.
-    $detail = $idPesanan === null ? '' : ', d.rute_geojson, u.nama AS nama_penumpang, u.foto_url AS foto_penumpang';
+    $detail = $idPesanan === null ? '' : ', p.maks_ronde, u.status_akun AS status_penumpang, d.rute_geojson, u.nama AS nama_penumpang, u.foto_url AS foto_penumpang';
     $gabungPenumpang = $idPesanan === null ? '' : 'JOIN pengguna u ON u.id_pengguna = p.id_penumpang';
     $filterId = $idPesanan === null ? '' : 'AND p.id_pesanan = :id';
     $sql = "SELECT kandidat.* FROM (
@@ -135,3 +135,19 @@ function tandaiPesananKedaluwarsa(int $idPenumpang, int $idPesanan): bool
     return $perintah->rowCount() === 1;
 }
 
+function cariPesananDriver(int $idDriver, int $idPesanan): ?array
+{
+    $perintah = koneksiDatabase()->prepare('SELECT ' . KOLOM_PESANAN . ' FROM pesanan p
+        WHERE p.id_driver = :driver AND p.id_pesanan = :pesanan');
+    $perintah->execute(['driver' => $idDriver, 'pesanan' => $idPesanan]);
+    return $perintah->fetch() ?: null;
+}
+
+function tetapkanDriverPesanan(int $idPesanan, int $idDriver, int $idKendaraan, int $harga): bool
+{
+    $perintah = koneksiDatabase()->prepare("UPDATE pesanan SET id_driver = :driver, id_kendaraan = :kendaraan,
+        harga_disepakati = :harga, status = 'disepakati'
+        WHERE id_pesanan = :pesanan AND status = 'mencari_driver' AND batas_waktu > CURRENT_TIMESTAMP");
+    $perintah->execute(['driver' => $idDriver, 'kendaraan' => $idKendaraan, 'harga' => $harga, 'pesanan' => $idPesanan]);
+    return $perintah->rowCount() === 1;
+}

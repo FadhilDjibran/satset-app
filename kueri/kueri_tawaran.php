@@ -9,7 +9,7 @@
 require_once __DIR__ . '/../rangka/koneksi.php';
 
 const KOLOM_TAWARAN = 't.id_tawaran, t.id_pesanan, t.id_driver, t.ronde, t.pengaju,
-    t.harga, t.status, t.tawaran_terakhir, t.dibuat_pada';
+    t.maks_ronde, t.harga, t.status, t.tawaran_terakhir, t.dibuat_pada';
 
 function cariPasanganTawaran(int $idTawaran): ?array
 {
@@ -30,6 +30,7 @@ function cariTawaranTerbaru(int $idPesanan, int $idDriver): ?array
 function daftarRiwayatTawaran(int $idPesanan, ?int $idDriver): array
 {
     $sql = 'SELECT ' . KOLOM_TAWARAN . ', u.nama, u.foto_url, u.status_akun,
+        EXISTS (SELECT 1 FROM kendaraan k WHERE k.kunci_aktif = t.id_driver) AS kendaraan_aktif,
         EXISTS (SELECT 1 FROM pesanan p WHERE p.kunci_driver_aktif = t.id_driver) AS driver_sibuk
         FROM tawaran t JOIN pengguna u ON u.id_pengguna = t.id_driver WHERE t.id_pesanan = :pesanan';
     $parameter = ['pesanan' => $idPesanan];
@@ -42,12 +43,12 @@ function daftarRiwayatTawaran(int $idPesanan, ?int $idDriver): array
     return $perintah->fetchAll();
 }
 
-function tambahTawaran(int $idPesanan, int $idDriver, int $ronde, int $maksRonde, string $pengaju, int $harga): void
+function tambahTawaran(int $idPesanan, int $idDriver, int $ronde, int $maksRonde, string $pengaju, int $harga, string $status = 'menunggu'): void
 {
-    $perintah = koneksiDatabase()->prepare('INSERT INTO tawaran (id_pesanan, id_driver, ronde, maks_ronde, pengaju, harga)
-        VALUES (:pesanan, :driver, :ronde, :maks, :pengaju, :harga)');
+    $perintah = koneksiDatabase()->prepare('INSERT INTO tawaran (id_pesanan, id_driver, ronde, maks_ronde, pengaju, harga, status)
+        VALUES (:pesanan, :driver, :ronde, :maks, :pengaju, :harga, :status)');
     $perintah->execute(['pesanan' => $idPesanan, 'driver' => $idDriver, 'ronde' => $ronde,
-        'maks' => $maksRonde, 'pengaju' => $pengaju, 'harga' => $harga]);
+        'maks' => $maksRonde, 'pengaju' => $pengaju, 'harga' => $harga, 'status' => $status]);
 }
 
 function ubahStatusTawaranMenunggu(int $idTawaran, string $status): bool

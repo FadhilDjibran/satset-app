@@ -153,7 +153,11 @@ function ambilPesananSekitarDriver(int $idDriver, array $parameter = []): array
         ? null
         : json_decode($detail['rute_geojson'], false, 512, JSON_THROW_ON_ERROR);
     $detail['penumpang'] = ['nama' => $detail['nama_penumpang'], 'foto_url' => $detail['foto_penumpang']];
-    unset($detail['nama_penumpang'], $detail['foto_penumpang']);
+    $terbaru = cariTawaranTerbaru($idPesanan, $idDriver);
+    $detail['kesempatan'] = 1;
+    $detail['aksi_diizinkan'] = $detail['status_penumpang'] === 'aktif'
+        ? aksiAwalPesanan($detail['maks_ronde'], $terbaru) : [];
+    unset($detail['status_penumpang'], $detail['nama_penumpang'], $detail['foto_penumpang']);
     return $detail;
 }
 
@@ -334,3 +338,23 @@ function dalamTransaksiPesanan(callable $aksi): mixed
     }
 }
 
+function aksiAwalPesanan(int $maksRonde, ?array $terbaru): array
+{
+    if ($terbaru !== null) {
+        return [];
+    }
+    return ['terima_awal', 'tolak_awal', 'kirim'];
+}
+
+function ambilDetailPesananDriver(int $idDriver, int $idPesanan): array
+{
+    return dalamTransaksiPesanan(static function () use ($idDriver, $idPesanan): array {
+        $pesanan = cariPesananDriver($idDriver, $idPesanan);
+        if ($pesanan === null) {
+            throw new PesananTidakDitemukan('Pesanan tidak ditemukan.');
+        }
+        $penumpang = cariPengguna($pesanan['id_penumpang']);
+        return [...susunDetailPesananPenumpang($pesanan),
+            'penumpang' => ['nama' => $penumpang['nama'], 'foto_url' => $penumpang['foto_url']]];
+    });
+}

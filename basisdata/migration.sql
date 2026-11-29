@@ -36,6 +36,13 @@ ALTER TABLE tawaran
     ADD CONSTRAINT ck_tawaran_batas CHECK (maks_ronde BETWEEN ronde AND 3);
 */
 
+-- PEMBARUAN KESEPAKATAN UNTUK RONDE AWAL 0
+-- Jalankan sekali pada database yang masih membatasi tawaran mulai ronde 1.
+/*
+ALTER TABLE tawaran DROP CHECK ck_tawaran_ronde,
+    ADD CONSTRAINT ck_tawaran_ronde CHECK (ronde BETWEEN 0 AND 3);
+*/
+
 SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 -- Mode ketat agar nilai tidak valid ditolak, bukan dipotong diam-diam
@@ -253,7 +260,7 @@ CREATE TABLE detail_pesanan (
 -- 8. tawaran
 --    Pesanan 1 --- 0..* Tawaran; Driver 1 --- 0..* Tawaran.
 --    Tiap pasangan (pesanan, driver) maksimal 3 ronde (BR-08).
---    Ronde 0 = harga_ajuan di tabel pesanan.
+--    Harga awal berada di pesanan.harga_ajuan (ronde 0). Tawaran balik pertama memakai ronde 1.
 --    Hanya satu tawaran berstatus 'diterima' per pesanan (BR-12).
 -- ---------------------------------------------------------------------
 CREATE TABLE tawaran (
@@ -277,7 +284,7 @@ CREATE TABLE tawaran (
         REFERENCES pesanan (id_pesanan) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_tawaran_driver FOREIGN KEY (id_driver)
         REFERENCES driver (id_driver) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT ck_tawaran_ronde CHECK (ronde BETWEEN 1 AND 3),        -- BR-08
+    CONSTRAINT ck_tawaran_ronde CHECK (ronde BETWEEN 0 AND 3),        -- BR-08
     CONSTRAINT ck_tawaran_batas CHECK (maks_ronde BETWEEN ronde AND 3),
     CONSTRAINT ck_tawaran_harga CHECK (harga > 0)
 ) ENGINE=InnoDB;
