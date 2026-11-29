@@ -7,3 +7,257 @@
  * BR    : BR-05, BR-07, BR-32, BR-33, BR-34
  */
 
+require_once __DIR__ . '/peta.php';
+require_once __DIR__ . '/../kueri/kueri_pesanan.php';
+require_once __DIR__ . '/../kueri/kueri_detail_pesanan.php';
+require_once __DIR__ . '/../kueri/kueri_tawaran.php';
+require_once __DIR__ . '/../kueri/kueri_pengguna.php';
+require_once __DIR__ . '/../kueri/kueri_kendaraan.php';
+
+const STATUS_PESANAN_AKTIF = ['mencari_driver', 'disepakati', 'menuju_jemput', 'penumpang_naik', 'berjalan'];
+const STATUS_PESANAN = [...STATUS_PESANAN_AKTIF, 'selesai', 'dibatalkan', 'kedaluwarsa'];
+const STATUS_PESANAN_BISA_DIUBAH = ['mencari_driver', 'disepakati', 'menuju_jemput'];
+
+class PesananTidakDitemukan extends RuntimeException
+{
+}
+
+class KonflikPesanan extends RuntimeException
+{
+}
+
+class AksesPesananDitolak extends RuntimeException
+{
+}
+
+/** ID penumpang untuk service publik berasal dari autentikasi pemanggil. */
+function buatPesananPenumpang(int $idPenumpang, array $input): array
+{
+    $kolomKoordinat = array_flip(['jemput_lat', 'jemput_lng', 'tujuan_lat', 'tujuan_lng']);
+    $kolomTambahan = array_flip(['jemput_alamat', 'tujuan_alamat', 'harga_ajuan', 'catatan']);
+    if (array_diff_key($input, $kolomKoordinat, $kolomTambahan) !== []) {
+        throw new InvalidArgumentException('Data pemesanan memuat field yang tidak diizinkan.');
+    }
+    $titik = validasiKoordinatPerjalanan(array_intersect_key($input, $kolomKoordinat));
+    $data = [
+        ...$titik,
+        'jemput_alamat' => validasiTeksPesanan($input['jemput_alamat'] ?? null, 'jemput_alamat', 255),
+        'tujuan_alamat' => validasiTeksPesanan($input['tujuan_alamat'] ?? null, 'tujuan_alamat', 255),
+        'harga_ajuan' => validasiBilanganPesanan($input['harga_ajuan'] ?? null, 'harga_ajuan', 1, 2147483647),
+        'catatan' => validasiTeksPesanan($input['catatan'] ?? null, 'catatan', 150),
+    ];
+
+    if (prosesKedaluwarsaPesananPenumpang($idPenumpang)) {
+        throw new KonflikPesanan('Kamu masih memiliki pesanan aktif.');
+    }
+    // Ambil rute tanpa menahan kunci dari transaksi database.
+    $estimasi = hitungEstimasiPerjalanan($titik);
+    if ($data['harga_ajuan'] < $estimasi['harga_min'] || $data['harga_ajuan'] > $estimasi['harga_maks']) {
+        throw new InvalidArgumentException("harga_ajuan harus antara Rp{$estimasi['harga_min']} dan Rp{$estimasi['harga_maks']}.");
+    }
+
+    return dalamTransaksiPesanan(static function () use ($idPenumpang, $data, $estimasi): array {
+        // Serialkan pembuatan untuk penumpang yang sama, termasuk saat belum ada pesanan aktif.
+        if (!kunciPenumpangAktif($idPenumpang)) {
+            throw new AksesPesananDitolak('Akun penumpang tidak aktif atau tidak ditemukan.');
+        }
+        if (periksaPesananAktifPenumpang($idPenumpang)) {
+            throw new KonflikPesanan('Kamu masih memiliki pesanan aktif.');
+        }
+        $durasi = filter_var(ambilNilaiPengaturan('durasi_timer_detik'), FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+        if ($durasi === false) {
+            throw new RuntimeException('Pengaturan durasi_timer_detik belum tersedia atau tidak valid.');
+        }
+        try {
+            $idPesanan = tambahPesananPenumpang($idPenumpang, $data, $durasi);
+        } catch (PDOException $exception) {
+            // Constraint skema tetap melindungi jalur penulisan lain yang tidak memakai kunci akun.
+            if (($exception->errorInfo[1] ?? null) === 1062
+                && str_contains($exception->errorInfo[2] ?? '', 'uq_pesanan_penumpang_aktif')) {
+                throw new KonflikPesanan('Kamu masih memiliki pesanan aktif.', 0, $exception);
+            }
+            throw $exception;
+        }
+        tambahDetailPesanan($idPesanan, $estimasi);
+        return susunDetailPesananPenumpang(wajibPesananMilikPenumpang($idPenumpang, $idPesanan));
+    });
+}
+
+function ambilDaftarPesananPenumpang(int $idPenumpang, array $filter = []): array
+{
+    if (array_diff_key($filter, array_flip(['status', 'batas', 'offset'])) !== []) {
+        throw new InvalidArgumentException('Filter daftar hanya boleh status, batas, atau offset.');
+    }
+    $status = $filter['status'] ?? null;
+    if (array_key_exists('status', $filter) && !in_array($status, STATUS_PESANAN, true)) {
+        throw new InvalidArgumentException('Status pesanan tidak valid.');
+    }
+    $batas = validasiBilanganPesanan($filter['batas'] ?? 20, 'batas', 1, 100);
+    $offset = validasiBilanganPesanan($filter['offset'] ?? 0, 'offset', 0, PHP_INT_MAX);
+    prosesKedaluwarsaPesananPenumpang($idPenumpang);
+    return array_map('normalisasiDataPesanan', daftarPesananPenumpang($idPenumpang, $status, $batas, $offset));
+}
+
+function ambilDetailPesananPenumpang(int $idPenumpang, int $idPesanan): array
+{
+    validasiBilanganPesanan($idPesanan, 'id_pesanan', 1, 4294967295);
+    prosesKedaluwarsaPesananPenumpang($idPenumpang);
+    return dalamTransaksiPesanan(static function () use ($idPenumpang, $idPesanan): array {
+        return susunDetailPesananPenumpang(wajibPesananMilikPenumpang($idPenumpang, $idPesanan));
+    });
+}
+
+function simpanCatatanPesananPenumpang(int $idPenumpang, int $idPesanan, array $input): array
+{
+    if (array_keys($input) !== ['catatan']) {
+        throw new InvalidArgumentException('Kirim hanya field catatan. Gunakan null untuk mengosongkannya.');
+    }
+    $catatan = validasiTeksPesanan($input['catatan'], 'catatan', 150);
+    return perubahanPesananPenumpang($idPenumpang, $idPesanan, static function (int $id) use ($catatan): void {
+        ubahCatatanPesanan($id, $catatan);
+    });
+}
+
+function batalkanPesananPenumpang(int $idPenumpang, int $idPesanan): array
+{
+    return perubahanPesananPenumpang($idPenumpang, $idPesanan, static function (int $id): void {
+        if (cariDetailPesanan($id) === null) {
+            throw new RuntimeException('Detail pesanan diperlukan untuk mencatat pembatalan.');
+        }
+        tandaiPesananDibatalkan($id);
+        catatWaktuBatalPesanan($id);
+        tutupTawaranMenunggu($id, false);
+    }, bolehSudahDibatalkan: true);
+}
+
+/** Commit kedaluwarsa meski catatan atau pembatalan ditolak karena waktu sudah habis. */
+function perubahanPesananPenumpang(int $idPenumpang, int $idPesanan, callable $aksi, bool $bolehSudahDibatalkan = false): array
+{
+    validasiBilanganPesanan($idPesanan, 'id_pesanan', 1, 4294967295);
+    $hasil = dalamTransaksiPesanan(static function () use ($idPenumpang, $idPesanan, $aksi, $bolehSudahDibatalkan): ?array {
+        $pesanan = wajibPesananMilikPenumpang($idPenumpang, $idPesanan, true);
+        if ($pesanan['status'] === 'mencari_driver' && kedaluwarsakanPesananJikaLewatBatas($idPenumpang, $idPesanan)) {
+            return null;
+        }
+        if ($bolehSudahDibatalkan && $pesanan['status'] === 'dibatalkan') {
+            return susunDetailPesananPenumpang($pesanan);
+        }
+        if (!in_array($pesanan['status'], STATUS_PESANAN_BISA_DIUBAH, true)) {
+            throw new KonflikPesanan('Status pesanan saat ini tidak mengizinkan tindakan tersebut.');
+        }
+        $aksi($idPesanan);
+        return susunDetailPesananPenumpang(wajibPesananMilikPenumpang($idPenumpang, $idPesanan));
+    });
+    if ($hasil === null) {
+        throw new KonflikPesanan('Pesanan sudah kedaluwarsa.');
+    }
+    return $hasil;
+}
+
+/** Proses batas waktu penumpang dan kembalikan apakah masih ada pesanan aktif. */
+function prosesKedaluwarsaPesananPenumpang(int $idPenumpang): bool
+{
+    return dalamTransaksiPesanan(static fn (): bool => periksaPesananAktifPenumpang($idPenumpang));
+}
+
+/** Dipanggil dalam transaksi. Ambil ID dahulu agar pencarian kosong tidak menahan gap lock. */
+function periksaPesananAktifPenumpang(int $idPenumpang): bool
+{
+    $id = cariPesananAktifPenumpang($idPenumpang);
+    if ($id === null) {
+        return false;
+    }
+    $pesanan = cariPesananPenumpang($idPenumpang, $id, true);
+    if ($pesanan === null || !in_array($pesanan['status'], STATUS_PESANAN_AKTIF, true)) {
+        return false;
+    }
+    return $pesanan['status'] !== 'mencari_driver' || !kedaluwarsakanPesananJikaLewatBatas($idPenumpang, $id);
+}
+
+function kedaluwarsakanPesananJikaLewatBatas(int $idPenumpang, int $idPesanan): bool
+{
+    if (!tandaiPesananKedaluwarsa($idPenumpang, $idPesanan)) {
+        return false;
+    }
+    tutupTawaranMenunggu($idPesanan, true);
+    return true;
+}
+
+function wajibPesananMilikPenumpang(int $idPenumpang, int $idPesanan, bool $kunci = false): array
+{
+    $pesanan = cariPesananPenumpang($idPenumpang, $idPesanan, $kunci);
+    if ($pesanan === null) {
+        throw new PesananTidakDitemukan('Pesanan tidak ditemukan.');
+    }
+    return $pesanan;
+}
+
+function susunDetailPesananPenumpang(array $pesanan): array
+{
+    $detail = cariDetailPesanan((int) $pesanan['id_pesanan']);
+    if ($detail !== null) {
+        $detail['jarak_km'] = (float) $detail['jarak_km'];
+        $detail['rute_geojson'] = $detail['rute_geojson'] === null
+            ? null
+            : json_decode($detail['rute_geojson'], false, 512, JSON_THROW_ON_ERROR);
+    }
+    $driver = $pesanan['id_driver'] === null ? null : cariPengguna((int) $pesanan['id_driver']);
+    $kendaraan = $pesanan['id_kendaraan'] === null ? null : cariKendaraan((int) $pesanan['id_kendaraan']);
+    return [
+        ...normalisasiDataPesanan($pesanan),
+        'detail_pesanan' => $detail,
+        'driver' => $driver === null ? null : [
+            'id_driver' => (int) $driver['id_pengguna'],
+            'nama' => $driver['nama'],
+            'foto_url' => $driver['foto_url'],
+        ],
+        'kendaraan' => $kendaraan === null ? null : array_intersect_key($kendaraan,
+            array_flip(['id_kendaraan', 'merek', 'model', 'plat_nomor', 'warna', 'foto_url'])),
+    ];
+}
+
+function normalisasiDataPesanan(array $pesanan): array
+{
+    foreach (['jemput_lat', 'jemput_lng', 'tujuan_lat', 'tujuan_lng'] as $kolom) {
+        $pesanan[$kolom] = (float) $pesanan[$kolom];
+    }
+    return $pesanan;
+}
+
+function validasiTeksPesanan(mixed $nilai, string $kolom, int $maks): ?string
+{
+    if ($nilai === null) {
+        return null;
+    }
+    if (!is_string($nilai) || !mb_check_encoding($nilai, 'UTF-8') || mb_strlen($nilai, 'UTF-8') > $maks) {
+        throw new InvalidArgumentException("{$kolom} harus berupa teks UTF-8 maksimal {$maks} karakter atau null.");
+    }
+    return $nilai;
+}
+
+function validasiBilanganPesanan(mixed $nilai, string $kolom, int $min, int $maks): int
+{
+    if ((!is_int($nilai) && !is_string($nilai)) || ($angka = filter_var($nilai, FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => $min, 'max_range' => $maks]])) === false) {
+        throw new InvalidArgumentException("{$kolom} harus berupa bilangan bulat antara {$min} dan {$maks}.");
+    }
+    return $angka;
+}
+
+function dalamTransaksiPesanan(callable $aksi): mixed
+{
+    $db = koneksiDatabase();
+    $db->beginTransaction();
+    try {
+        $hasil = $aksi();
+        $db->commit();
+        return $hasil;
+    } catch (Throwable $exception) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $exception;
+    }
+}
+

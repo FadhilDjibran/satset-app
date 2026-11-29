@@ -26,6 +26,14 @@ function cariPengguna(int $id): ?array
     return $perintah->fetch() ?: null;
 }
 
+function kunciPenumpangAktif(int $id): bool
+{
+    $perintah = koneksiDatabase()->prepare("SELECT id_pengguna FROM pengguna
+        WHERE id_pengguna = :id AND peran = 'penumpang' AND status_akun = 'aktif' FOR UPDATE");
+    $perintah->execute(['id' => $id]);
+    return $perintah->fetchColumn() !== false;
+}
+
 function daftarPengguna(int $batas = 20, int $offset = 0): array
 {
     if ($batas < 1 || $batas > 100 || $offset < 0) {
