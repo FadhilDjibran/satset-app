@@ -16,3 +16,16 @@ function tambahDompetDriver(int $idDriver, int $saldo): int
     return (int) $db->lastInsertId();
 }
 
+function kunciDompetDriver(int $idDriver): ?array
+{
+    $perintah = koneksiDatabase()->prepare('SELECT id_dompet, saldo FROM dompet WHERE id_driver = :id FOR UPDATE');
+    $perintah->execute(['id' => $idDriver]);
+    return $perintah->fetch() ?: null;
+}
+
+function simpanSaldoDompet(int $idDompet, int $saldo): void
+{
+    koneksiDatabase()->prepare('UPDATE dompet SET saldo = :saldo WHERE id_dompet = :id')
+        ->execute(['id' => $idDompet, 'saldo' => $saldo]);
+}
+

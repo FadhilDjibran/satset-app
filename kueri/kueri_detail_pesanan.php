@@ -19,14 +19,28 @@ function tambahDetailPesanan(int $idPesanan, array $estimasi): void
     ]);
 }
 
-function cariDetailPesanan(int $idPesanan): ?array
+function cariDetailPesanan(int $idPesanan, bool $kunci = false): ?array
 {
-    $perintah = koneksiDatabase()->prepare('SELECT id_pesanan, jarak_km, estimasi_menit, rute_geojson,
+    $sql = 'SELECT id_pesanan, jarak_km, estimasi_menit, rute_geojson,
         tarif_rekomendasi, harga_min, harga_maks, persen_komisi, nominal_komisi, pendapatan_bersih,
         status_komisi, waktu_disepakati, waktu_dijemput, waktu_selesai, waktu_dibatalkan
-        FROM detail_pesanan WHERE id_pesanan = :id');
+        FROM detail_pesanan WHERE id_pesanan = :id';
+    $perintah = koneksiDatabase()->prepare($sql . ($kunci ? ' FOR UPDATE' : ''));
     $perintah->execute(['id' => $idPesanan]);
     return $perintah->fetch() ?: null;
+}
+
+function catatWaktuJemputPesanan(int $idPesanan): void
+{
+    koneksiDatabase()->prepare('UPDATE detail_pesanan SET waktu_dijemput = COALESCE(waktu_dijemput, CURRENT_TIMESTAMP)
+        WHERE id_pesanan = :id')->execute(['id' => $idPesanan]);
+}
+
+function catatPerjalananSelesai(int $idPesanan, string $statusKomisi): void
+{
+    koneksiDatabase()->prepare('UPDATE detail_pesanan SET waktu_selesai = CURRENT_TIMESTAMP,
+        status_komisi = :status WHERE id_pesanan = :id')
+        ->execute(['id' => $idPesanan, 'status' => $statusKomisi]);
 }
 
 function cariRentangHargaPesanan(int $idPesanan): ?array

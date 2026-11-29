@@ -135,12 +135,18 @@ function tandaiPesananKedaluwarsa(int $idPenumpang, int $idPesanan): bool
     return $perintah->rowCount() === 1;
 }
 
-function cariPesananDriver(int $idDriver, int $idPesanan): ?array
+function cariPesananDriver(int $idDriver, int $idPesanan, bool $kunci = false): ?array
 {
-    $perintah = koneksiDatabase()->prepare('SELECT ' . KOLOM_PESANAN . ' FROM pesanan p
-        WHERE p.id_driver = :driver AND p.id_pesanan = :pesanan');
+    $sql = 'SELECT ' . KOLOM_PESANAN . ' FROM pesanan p WHERE p.id_driver = :driver AND p.id_pesanan = :pesanan';
+    $perintah = koneksiDatabase()->prepare($sql . ($kunci ? ' FOR UPDATE' : ''));
     $perintah->execute(['driver' => $idDriver, 'pesanan' => $idPesanan]);
     return $perintah->fetch() ?: null;
+}
+
+function simpanStatusPerjalanan(int $idPesanan, string $status): void
+{
+    koneksiDatabase()->prepare('UPDATE pesanan SET status = :status WHERE id_pesanan = :id')
+        ->execute(['id' => $idPesanan, 'status' => $status]);
 }
 
 function tetapkanDriverPesanan(int $idPesanan, int $idDriver, int $idKendaraan, int $harga): bool

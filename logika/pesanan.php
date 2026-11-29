@@ -353,8 +353,13 @@ function ambilDetailPesananDriver(int $idDriver, int $idPesanan): array
         if ($pesanan === null) {
             throw new PesananTidakDitemukan('Pesanan tidak ditemukan.');
         }
-        $penumpang = cariPengguna($pesanan['id_penumpang']);
-        return [...susunDetailPesananPenumpang($pesanan),
-            'penumpang' => ['nama' => $penumpang['nama'], 'foto_url' => $penumpang['foto_url']]];
+        return susunDetailPesananDenganPenumpang($pesanan);
     });
+}
+
+function susunDetailPesananDenganPenumpang(array $pesanan): array
+{
+    $penumpang = cariPengguna($pesanan['id_penumpang']);
+    return [...susunDetailPesananPenumpang($pesanan),
+        'penumpang' => ['nama' => $penumpang['nama'], 'foto_url' => $penumpang['foto_url']]];
 }

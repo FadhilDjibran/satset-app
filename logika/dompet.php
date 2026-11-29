@@ -25,3 +25,24 @@ function buatDompetAwalDriver(int $idDriver): void
     }
 }
 
+/** Pemanggil mengunci pesanan dan detailnya serta mengelola transaksi database. */
+function potongKomisiPerjalanan(int $idDriver, int $idPesanan, int $nominal): string
+{
+    if ($nominal === 0) {
+        return 'dipotong';
+    }
+
+    $dompet = kunciDompetDriver($idDriver);
+    if ($dompet === null) {
+        throw new RuntimeException('Dompet driver tidak ditemukan.');
+    }
+    if ($dompet['saldo'] < $nominal) {
+        return 'tertunda';
+    }
+
+    $sisa = $dompet['saldo'] - $nominal;
+    simpanSaldoDompet($dompet['id_dompet'], $sisa);
+    catatPotonganKomisi($dompet['id_dompet'], $idPesanan, $nominal, $dompet['saldo'], $sisa);
+    return 'dipotong';
+}
+
