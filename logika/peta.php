@@ -53,17 +53,21 @@ function validasiKoordinatPerjalanan(array $input): array
     }
     $titik = [];
     foreach ($batasKoordinat as $nama => $batas) {
-        $nilai = $input[$nama] ?? null;
-        if ((!is_int($nilai) && !is_float($nilai) && !is_string($nilai)) || !is_numeric($nilai)
-            || !is_finite((float) $nilai) || abs((float) $nilai) > $batas) {
-            throw new InvalidArgumentException("{$nama} wajib berupa angka antara -{$batas} dan {$batas}.");
-        }
-        $titik[$nama] = round((float) $nilai, 7);
+        $titik[$nama] = normalisasiKoordinat($input[$nama] ?? null, $nama, $batas);
     }
     if ($titik['jemput_lat'] === $titik['tujuan_lat'] && $titik['jemput_lng'] === $titik['tujuan_lng']) {
         throw new InvalidArgumentException('Titik jemput dan tujuan harus berbeda.');
     }
     return $titik;
+}
+
+function normalisasiKoordinat(mixed $nilai, string $nama, int $batas): float
+{
+    if ((!is_int($nilai) && !is_float($nilai) && !is_string($nilai)) || !is_numeric($nilai)
+        || !is_finite((float) $nilai) || abs((float) $nilai) > $batas) {
+        throw new InvalidArgumentException("{$nama} wajib berupa angka antara -{$batas} dan {$batas}.");
+    }
+    return round((float) $nilai, 7);
 }
 
 function ambilRuteOsrm(array $titik): stdClass

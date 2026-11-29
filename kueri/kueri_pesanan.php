@@ -20,6 +20,52 @@ function cariPesananAktifPenumpang(int $idPenumpang): ?int
     return $id === false ? null : (int) $id;
 }
 
+function adaPesananAktifDriver(int $idDriver): bool
+{
+    $perintah = koneksiDatabase()->prepare('SELECT 1 FROM pesanan WHERE kunci_driver_aktif = :id');
+    $perintah->execute(['id' => $idDriver]);
+    return $perintah->fetchColumn() !== false;
+}
+
+function cariPesananSekitar(float $lat, float $lng, float $radiusKm, int $batas, int $offset, ?int $idPesanan = null): array
+{
+    // Haversine memakai radius bumi rata-rata dalam km. Batasi argumen ASIN untuk galat pembulatan.
+    $detail = $idPesanan === null ? '' : ', d.rute_geojson, u.nama AS nama_penumpang, u.foto_url AS foto_penumpang';
+    $gabungPenumpang = $idPesanan === null ? '' : 'JOIN pengguna u ON u.id_pengguna = p.id_penumpang';
+    $filterId = $idPesanan === null ? '' : 'AND p.id_pesanan = :id';
+    $sql = "SELECT kandidat.* FROM (
+        SELECT p.id_pesanan, p.jemput_lat, p.jemput_lng, p.jemput_alamat, p.tujuan_lat, p.tujuan_lng,
+               p.tujuan_alamat, p.harga_ajuan, p.catatan, p.status, p.batas_waktu, p.dibuat_pada,
+               TIMESTAMPDIFF(SECOND, CURRENT_TIMESTAMP, p.batas_waktu) AS sisa_detik,
+               d.jarak_km, d.estimasi_menit, d.tarif_rekomendasi, d.harga_min, d.harga_maks,
+               6371 * 2 * ASIN(SQRT(LEAST(1,
+                   POW(SIN(RADIANS(p.jemput_lat - :lat_selisih) / 2), 2)
+                   + COS(RADIANS(:lat)) * COS(RADIANS(p.jemput_lat))
+                   * POW(SIN(RADIANS(p.jemput_lng - :lng) / 2), 2)
+               ))) AS jarak_ke_jemput_km
+               {$detail}
+          FROM pesanan p
+          JOIN detail_pesanan d ON d.id_pesanan = p.id_pesanan
+          {$gabungPenumpang}
+         WHERE p.status = 'mencari_driver' AND p.batas_waktu > CURRENT_TIMESTAMP {$filterId}
+    ) kandidat
+    WHERE kandidat.jarak_ke_jemput_km <= :radius + 0e0
+    ORDER BY kandidat.jarak_ke_jemput_km ASC, kandidat.dibuat_pada DESC, kandidat.id_pesanan DESC
+    LIMIT :batas OFFSET :offset";
+    $perintah = koneksiDatabase()->prepare($sql);
+    $perintah->bindValue(':lat_selisih', (string) $lat);
+    $perintah->bindValue(':lat', (string) $lat);
+    $perintah->bindValue(':lng', (string) $lng);
+    $perintah->bindValue(':radius', json_encode($radiusKm, JSON_THROW_ON_ERROR));
+    $perintah->bindValue(':batas', $batas, PDO::PARAM_INT);
+    $perintah->bindValue(':offset', $offset, PDO::PARAM_INT);
+    if ($idPesanan !== null) {
+        $perintah->bindValue(':id', $idPesanan, PDO::PARAM_INT);
+    }
+    $perintah->execute();
+    return $perintah->fetchAll();
+}
+
 function tambahPesananPenumpang(int $idPenumpang, array $data, int $durasi): int
 {
     $db = koneksiDatabase();

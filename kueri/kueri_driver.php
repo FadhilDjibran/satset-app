@@ -14,3 +14,27 @@ function cariDriver(int $id, bool $kunci = false): ?array
     $perintah->execute(['id' => $id]);
     return $perintah->fetch() ?: null;
 }
+
+function cariKetersediaanDriverAktif(int $id, bool $kunci = false): ?array
+{
+    $sql = "SELECT d.status_online, d.posisi_lat, d.posisi_lng, d.posisi_diperbarui,
+        TIMESTAMPDIFF(SECOND, d.posisi_diperbarui, CURRENT_TIMESTAMP) AS usia_posisi_detik
+        FROM driver d JOIN pengguna p ON p.id_pengguna = d.id_driver
+        WHERE d.id_driver = :id AND p.peran = 'driver' AND p.status_akun = 'aktif'";
+    $perintah = koneksiDatabase()->prepare($sql . ($kunci ? ' FOR UPDATE' : ''));
+    $perintah->execute(['id' => $id]);
+    return $perintah->fetch() ?: null;
+}
+
+function ubahStatusOnlineDriver(int $id, bool $online): void
+{
+    koneksiDatabase()->prepare('UPDATE driver SET status_online = :online WHERE id_driver = :id')
+        ->execute(['id' => $id, 'online' => (int) $online]);
+}
+
+function ubahPosisiDriver(int $id, float $lat, float $lng): void
+{
+    koneksiDatabase()->prepare('UPDATE driver
+        SET posisi_lat = :lat, posisi_lng = :lng, posisi_diperbarui = CURRENT_TIMESTAMP WHERE id_driver = :id')
+        ->execute(['id' => $id, 'lat' => $lat, 'lng' => $lng]);
+}

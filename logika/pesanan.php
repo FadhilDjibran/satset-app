@@ -8,6 +8,7 @@
  */
 
 require_once __DIR__ . '/peta.php';
+require_once __DIR__ . '/driver.php';
 require_once __DIR__ . '/../kueri/kueri_pesanan.php';
 require_once __DIR__ . '/../kueri/kueri_detail_pesanan.php';
 require_once __DIR__ . '/../kueri/kueri_tawaran.php';
@@ -106,6 +107,67 @@ function ambilDetailPesananPenumpang(int $idPenumpang, int $idPesanan): array
     return dalamTransaksiPesanan(static function () use ($idPenumpang, $idPesanan): array {
         return susunDetailPesananPenumpang(wajibPesananMilikPenumpang($idPenumpang, $idPesanan));
     });
+}
+
+/** ID driver berasal dari autentikasi, sedangkan parameter mengikuti mode daftar atau detail. */
+function ambilPesananSekitarDriver(int $idDriver, array $parameter = []): array
+{
+    $idPesanan = null;
+    $batas = 20;
+    $offset = 0;
+    if (array_key_exists('id_pesanan', $parameter)) {
+        if (count($parameter) !== 1) {
+            throw new InvalidArgumentException('Gunakan id_pesanan tanpa parameter lain untuk melihat detail.');
+        }
+        $idPesanan = validasiBilanganPesanan($parameter['id_pesanan'], 'id_pesanan', 1, 4294967295);
+        $batas = 1;
+    } else {
+        if (array_diff_key($parameter, ['batas' => true, 'offset' => true]) !== []) {
+            throw new InvalidArgumentException('Parameter daftar hanya boleh batas atau offset.');
+        }
+        $batas = validasiBilanganPesanan($parameter['batas'] ?? $batas, 'batas', 1, 100);
+        $offset = validasiBilanganPesanan($parameter['offset'] ?? $offset, 'offset', 0, PHP_INT_MAX);
+    }
+
+    $driver = ambilKetersediaanDriver($idDriver);
+    if (!$driver['status_online']) {
+        throw new KonflikKetersediaanDriver('Ubah status menjadi online untuk melihat pesanan sekitar.');
+    }
+    if (!$driver['posisi_masih_baru']) {
+        throw new KonflikKetersediaanDriver('Kirim posisi terbaru untuk melihat pesanan sekitar.');
+    }
+    if (cariIdKendaraanAktifDriver($idDriver) === null) {
+        throw new KonflikKetersediaanDriver('Aktifkan kendaraan untuk melihat pesanan sekitar.');
+    }
+    if ($driver['sedang_menjalankan_pesanan']) {
+        throw new KonflikKetersediaanDriver('Selesaikan pesanan aktif sebelum mencari pesanan baru.');
+    }
+
+    $nilaiRadius = ambilNilaiPengaturan('radius_pesanan_km');
+    if ($nilaiRadius === null || !is_numeric($nilaiRadius) || !is_finite((float) $nilaiRadius) || (float) $nilaiRadius <= 0) {
+        throw new RuntimeException('Pengaturan radius_pesanan_km belum tersedia atau tidak valid.');
+    }
+    $pesanan = cariPesananSekitar($driver['posisi_lat'], $driver['posisi_lng'], (float) $nilaiRadius, $batas, $offset, $idPesanan);
+    foreach ($pesanan as &$baris) {
+        $baris = normalisasiDataPesanan($baris);
+        $baris['jarak_km'] = (float) $baris['jarak_km'];
+        $baris['jarak_ke_jemput_km'] = round((float) $baris['jarak_ke_jemput_km'], 2);
+        $baris['sisa_detik'] = (int) $baris['sisa_detik'];
+    }
+    unset($baris);
+    if ($idPesanan === null) {
+        return $pesanan;
+    }
+    if ($pesanan === []) {
+        throw new PesananTidakDitemukan('Pesanan tidak ditemukan atau sudah tidak tersedia.');
+    }
+    $detail = $pesanan[0];
+    $detail['rute_geojson'] = $detail['rute_geojson'] === null
+        ? null
+        : json_decode($detail['rute_geojson'], false, 512, JSON_THROW_ON_ERROR);
+    $detail['penumpang'] = ['nama' => $detail['nama_penumpang'], 'foto_url' => $detail['foto_penumpang']];
+    unset($detail['nama_penumpang'], $detail['foto_penumpang']);
+    return $detail;
 }
 
 function simpanCatatanPesananPenumpang(int $idPenumpang, int $idPesanan, array $input): array

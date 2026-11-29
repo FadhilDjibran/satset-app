@@ -59,6 +59,15 @@ function daftarKendaraan(int $batas, int $offset, ?int $idDriver = null): array
     return $perintah->fetchAll();
 }
 
+function cariIdKendaraanAktifDriver(int $idDriver, bool $kunci = false): ?int
+{
+    $sql = 'SELECT id_kendaraan FROM kendaraan WHERE kunci_aktif = :id';
+    $perintah = koneksiDatabase()->prepare($sql . ($kunci ? ' FOR UPDATE' : ''));
+    $perintah->execute(['id' => $idDriver]);
+    $id = $perintah->fetchColumn();
+    return $id === false ? null : (int) $id;
+}
+
 function ubahKendaraan(int $id, array $data, ?int $idDriver = null): void
 {
     $kolom = array_intersect_key($data, array_flip(['merek', 'model', 'plat_nomor', 'warna', 'foto_url', 'jumlah_roda', 'aktif']));
