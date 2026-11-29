@@ -86,34 +86,6 @@ function idInputDompet(array $input, string $kolom): int
     return validasiBilanganBulat($input[$kolom] ?? null, $kolom, 1, 4294967295);
 }
 
-function paginasiDompet(array $input): array
-{
-    return [
-        validasiBilanganBulat(array_key_exists('batas', $input) ? $input['batas'] : 20, 'batas', 1, 100),
-        validasiBilanganBulat(array_key_exists('offset', $input) ? $input['offset'] : 0, 'offset', 0, PHP_INT_MAX),
-    ];
-}
-
-function periodeDompet(array $input): array
-{
-    $periode = [];
-    foreach (['tanggal_mulai' => 'mulai', 'tanggal_selesai' => 'akhir'] as $kolom => $batas) {
-        if (!array_key_exists($kolom, $input)) {
-            continue;
-        }
-        $tanggal = $input[$kolom];
-        if (!is_string($tanggal) || !preg_match('/^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$/D', $tanggal, $bagian)
-            || !checkdate((int) $bagian[2], (int) $bagian[3], (int) $bagian[1])) {
-            throw new InvalidArgumentException("{$kolom} harus berupa tanggal valid dengan format YYYY-MM-DD.");
-        }
-        $periode[$batas] = $tanggal . ($batas === 'mulai' ? ' 00:00:00' : ' 23:59:59');
-    }
-    if (isset($periode['mulai'], $periode['akhir']) && $periode['mulai'] > $periode['akhir']) {
-        throw new InvalidArgumentException('Tanggal selesai harus sama dengan atau setelah tanggal mulai.');
-    }
-    return $periode;
-}
-
 function ambilDompet(array $pengguna, array $input = []): array
 {
     wajibPeranDompet($pengguna, ['driver', 'admin']);
@@ -127,7 +99,7 @@ function ambilDompet(array $pengguna, array $input = []): array
     } else {
         validasiKolomDompet($input, ['batas', 'offset']);
     }
-    [$batas, $offset] = paginasiDompet($input);
+    [$batas, $offset] = validasiPaginasi($input);
     $daftar = daftarDompetDriver($idDriver, $batas, $offset);
     foreach ($daftar as &$dompet) {
         if ($dompet['nominal_tertunda_diketahui'] !== null) {
@@ -162,7 +134,7 @@ function ambilTransaksiDompet(array $pengguna, array $input = []): array
     if (array_key_exists('jenis', $input) && !in_array($input['jenis'], ['topup', 'komisi'], true)) {
         throw new InvalidArgumentException('Jenis transaksi harus topup atau komisi.');
     }
-    return daftarTransaksiDompet($driver, $input['jenis'] ?? null, periodeDompet($input), ...paginasiDompet($input));
+    return daftarTransaksiDompet($driver, $input['jenis'] ?? null, validasiPeriodeTanggal($input), ...validasiPaginasi($input));
 }
 
 function topupDompet(array $pengguna, array $input): array
@@ -200,8 +172,8 @@ function ambilPendapatanDriver(array $pengguna, array $input = []): array
 {
     wajibPeranDompet($pengguna, ['driver']);
     validasiKolomDompet($input, ['tanggal_mulai', 'tanggal_selesai', 'batas', 'offset']);
-    $periode = periodeDompet($input);
-    [$batas, $offset] = paginasiDompet($input);
+    $periode = validasiPeriodeTanggal($input);
+    [$batas, $offset] = validasiPaginasi($input);
     return dalamTransaksiDatabase(static function () use ($pengguna, $periode, $batas, $offset): array {
         $data = pendapatanPerjalananSelesai((int) $pengguna['id_pengguna'], $periode, $batas, $offset);
         foreach ($data['ringkasan'] as $kolom => $nilai) {

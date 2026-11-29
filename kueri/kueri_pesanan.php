@@ -166,3 +166,46 @@ function kunciPesananSelesaiDriver(int $idDriver): array
     $perintah->execute(['driver' => $idDriver]);
     return $perintah->fetchAll(PDO::FETCH_COLUMN);
 }
+
+function daftarRiwayatPesanan(array $filter, ?int $idPemberi, int $batas, int $offset): array
+{
+    // Kedaluwarsa yang belum diproses dapat langsung terlihat di riwayat.
+    $status = "CASE WHEN p.status = 'mencari_driver' AND p.batas_waktu <= CURRENT_TIMESTAMP
+        THEN 'kedaluwarsa' ELSE p.status END";
+    $kolom = KOLOM_PESANAN . ", {$status} AS status_riwayat";
+    $sambungan = '';
+    $parameter = [];
+    if (!isset($filter['id_pesanan'])) {
+        $kolom .= ', d.waktu_selesai, d.waktu_dibatalkan, pen.nama AS nama_penumpang,
+            pen.foto_url AS foto_penumpang, dr.nama AS nama_driver, dr.foto_url AS foto_driver,
+            EXISTS (SELECT 1 FROM rating r
+                WHERE r.id_pesanan = p.id_pesanan AND r.id_pemberi = :pemberi) AS sudah_memberi_rating';
+        $sambungan = ' JOIN pengguna pen ON pen.id_pengguna = p.id_penumpang
+            LEFT JOIN pengguna dr ON dr.id_pengguna = p.id_driver
+            LEFT JOIN detail_pesanan d ON d.id_pesanan = p.id_pesanan';
+        $parameter['pemberi'] = $idPemberi;
+    }
+    $sql = "SELECT {$kolom} FROM pesanan p{$sambungan}
+        WHERE {$status} IN ('selesai', 'dibatalkan', 'kedaluwarsa')";
+    foreach (['id_pesanan', 'id_penumpang', 'id_driver'] as $nama) {
+        if (isset($filter[$nama])) {
+            $sql .= " AND p.{$nama} = :{$nama}";
+            $parameter[$nama] = $filter[$nama];
+        }
+    }
+    if (isset($filter['status'])) {
+        $sql .= " AND {$status} = :status";
+        $parameter['status'] = $filter['status'];
+    }
+    if (isset($filter['mulai'])) {
+        $sql .= ' AND p.dibuat_pada >= :mulai';
+        $parameter['mulai'] = $filter['mulai'];
+    }
+    if (isset($filter['akhir'])) {
+        $sql .= ' AND p.dibuat_pada <= :akhir';
+        $parameter['akhir'] = $filter['akhir'];
+    }
+    $perintah = koneksiDatabase()->prepare($sql . " ORDER BY p.dibuat_pada DESC, p.id_pesanan DESC LIMIT {$batas} OFFSET {$offset}");
+    $perintah->execute($parameter);
+    return $perintah->fetchAll();
+}

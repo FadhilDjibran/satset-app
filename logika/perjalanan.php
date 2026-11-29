@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/pesanan.php';
 require_once __DIR__ . '/dompet.php';
+require_once __DIR__ . '/../kueri/kueri_rating.php';
 
 const TRANSISI_PERJALANAN = [
     'disepakati' => 'menuju_jemput',
@@ -132,3 +133,87 @@ function pantauPosisiPerjalanan(int $idPengguna, string $peran, int $idPesanan):
     });
 }
 
+/** Identitas pengguna berasal dari autentikasi pemanggil. */
+function ambilRiwayatPesanan(array $pengguna, array $input = []): array
+{
+    $peran = $pengguna['peran'];
+    $id = (int) $pengguna['id_pengguna'];
+    $lingkup = match ($peran) {
+        'penumpang' => ['id_penumpang' => $id],
+        'driver' => ['id_driver' => $id],
+        'admin' => [],
+        default => throw new AksesPesananDitolak('Riwayat tidak tersedia untuk peran ini.'),
+    };
+    if (array_key_exists('id_pesanan', $input)) {
+        if (array_keys($input) !== ['id_pesanan']) {
+            throw new InvalidArgumentException('Kirim hanya id_pesanan untuk detail riwayat.');
+        }
+        $idPesanan = validasiBilanganBulat($input['id_pesanan'], 'id_pesanan', 1, 4294967295);
+        return dalamTransaksiPesanan(static function () use ($lingkup, $idPesanan, $id, $peran): array {
+            $pesanan = daftarRiwayatPesanan([...$lingkup, 'id_pesanan' => $idPesanan], null, 1, 0)[0]
+                ?? throw new PesananTidakDitemukan('Riwayat pesanan tidak ditemukan.');
+            return susunDetailRiwayatPesanan($pesanan, $id, $peran);
+        });
+    }
+
+    $kolom = ['status', 'tanggal_mulai', 'tanggal_selesai', 'batas', 'offset'];
+    if ($peran === 'admin') {
+        foreach (['id_penumpang', 'id_driver'] as $nama) {
+            $kolom[] = $nama;
+            if (array_key_exists($nama, $input)) {
+                $lingkup[$nama] = validasiBilanganBulat($input[$nama], $nama, 1, 4294967295);
+            }
+        }
+    }
+    if (array_diff_key($input, array_flip($kolom)) !== []) {
+        throw new InvalidArgumentException('Parameter daftar riwayat tidak dikenal.');
+    }
+    if (array_key_exists('status', $input)) {
+        if (!in_array($input['status'], ['selesai', 'dibatalkan', 'kedaluwarsa'], true)) {
+            throw new InvalidArgumentException('Status riwayat harus selesai, dibatalkan, atau kedaluwarsa.');
+        }
+        $lingkup['status'] = $input['status'];
+    }
+
+    $daftar = daftarRiwayatPesanan([...$lingkup, ...validasiPeriodeTanggal($input)],
+        $peran === 'admin' ? null : $id, ...validasiPaginasi($input));
+    return array_map(static function (array $pesanan) use ($peran): array {
+        $data = normalisasiDataPesanan($pesanan);
+        $data['status'] = $pesanan['status_riwayat'];
+        $data['penumpang'] = ['id_penumpang' => $pesanan['id_penumpang'],
+            'nama' => $pesanan['nama_penumpang'], 'foto_url' => $pesanan['foto_penumpang']];
+        $data['driver'] = $pesanan['id_driver'] === null ? null : ['id_driver' => $pesanan['id_driver'],
+            'nama' => $pesanan['nama_driver'], 'foto_url' => $pesanan['foto_driver']];
+        $data['sudah_memberi_rating'] = $peran === 'admin' ? null : (bool) $pesanan['sudah_memberi_rating'];
+        unset($data['status_riwayat'], $data['nama_penumpang'], $data['nama_driver'], $data['foto_penumpang'], $data['foto_driver']);
+        return $data;
+    }, $daftar);
+}
+
+function susunDetailRiwayatPesanan(array $pesanan, int $idPengguna, string $peran): array
+{
+    $pesanan['status'] = $pesanan['status_riwayat'];
+    unset($pesanan['status_riwayat']);
+    $data = susunPemantauanPerjalanan($pesanan, $peran);
+    $rating = daftarRatingPesanan((int) $pesanan['id_pesanan']);
+    $data['boleh_memberi_rating'] = false;
+    if ($peran === 'admin') {
+        $data['rating'] = $rating;
+        return $data;
+    }
+
+    $data['rating_diberikan'] = null;
+    $data['rating_diterima'] = null;
+    foreach ($rating as $penilaian) {
+        if ((int) $penilaian['id_pemberi'] === $idPengguna) {
+            $data['rating_diberikan'] = $penilaian;
+        }
+        if ((int) $penilaian['id_penerima'] === $idPengguna) {
+            $data['rating_diterima'] = $penilaian;
+        }
+    }
+    $data['sudah_memberi_rating'] = $data['rating_diberikan'] !== null;
+    $data['boleh_memberi_rating'] = $pesanan['status'] === 'selesai' && $pesanan['id_driver'] !== null
+        && !$data['sudah_memberi_rating'];
+    return $data;
+}

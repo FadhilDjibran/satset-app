@@ -1,11 +1,16 @@
 <?php
 /** Service profil sendiri (FR-04): nama, nomor HP, dan foto. */
 require_once __DIR__ . '/pengguna.php';
+require_once __DIR__ . '/../kueri/kueri_rating.php';
 
 /** ID harus berasal dari pengguna yang sudah diverifikasi oleh middleware. */
 function ambilProfil(int $idLogin): array
 {
-    return ambilDetailPengguna($idLogin);
+    $profil = ambilDetailPengguna($idLogin);
+    if (in_array($profil['peran'], ['penumpang', 'driver'], true)) {
+        $profil['ringkasan_rating'] = hitungRatingDiterima($idLogin);
+    }
+    return $profil;
 }
 
 function perbaruiProfil(int $idLogin, array $input, ?array $foto = null): array
