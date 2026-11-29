@@ -29,6 +29,13 @@ function cariDetailPesanan(int $idPesanan): ?array
     return $perintah->fetch() ?: null;
 }
 
+function cariRentangHargaPesanan(int $idPesanan): ?array
+{
+    $perintah = koneksiDatabase()->prepare('SELECT harga_min, harga_maks FROM detail_pesanan WHERE id_pesanan = :id');
+    $perintah->execute(['id' => $idPesanan]);
+    return $perintah->fetch() ?: null;
+}
+
 function catatWaktuBatalPesanan(int $idPesanan): void
 {
     $perintah = koneksiDatabase()->prepare('UPDATE detail_pesanan SET waktu_dibatalkan = CURRENT_TIMESTAMP

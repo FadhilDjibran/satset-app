@@ -5,6 +5,8 @@
 
 ## Urutan impor
 
+Untuk memperbarui database SATSET sebelum modul Negosiasi, jalankan hanya SQL dari blok komentar `PEMBARUAN NEGOSIASI UNTUK DATABASE SATSET LAMA` di awal `migration.sql` sekali pada database aplikasi. [Panduan migrasi dan perlakuan data lama](../dokumen/contoh-endpoint-negosiasi.md#menyiapkan-database).
+
 1. Jalankan MySQL/MariaDB.
 2. Untuk instalasi baru, impor `migration.sql` melalui phpMyAdmin > Import.
 3. Setelah skema berhasil dibuat, impor `seeders/data_awal.sql` satu kali.

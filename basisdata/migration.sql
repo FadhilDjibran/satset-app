@@ -21,6 +21,21 @@
 --  - Kode BR-xx / FR-xx merujuk dokumen KEBUTUHAN SISTEM.
 -- =====================================================================
 
+-- PEMBARUAN NEGOSIASI UNTUK DATABASE SATSET LAMA
+-- Pilih database aplikasi, lalu jalankan hanya SQL dalam blok komentar ini
+-- sekali jika kolom maks_ronde belum tersedia. Impor seluruh berkas untuk instalasi baru.
+-- Pesanan dan tawaran lama mengikuti batas historis 3 ronde.
+/*
+ALTER TABLE pesanan
+    ADD COLUMN maks_ronde TINYINT UNSIGNED NOT NULL DEFAULT 3 AFTER harga_ajuan,
+    ADD CONSTRAINT ck_pesanan_maks_ronde CHECK (maks_ronde BETWEEN 1 AND 3);
+
+ALTER TABLE tawaran
+    ADD COLUMN maks_ronde TINYINT UNSIGNED NOT NULL DEFAULT 3 AFTER harga,
+    MODIFY COLUMN tawaran_terakhir TINYINT(1) AS (ronde = maks_ronde) STORED,
+    ADD CONSTRAINT ck_tawaran_batas CHECK (maks_ronde BETWEEN ronde AND 3);
+*/
+
 SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 -- Mode ketat agar nilai tidak valid ditolak, bukan dipotong diam-diam
@@ -158,6 +173,7 @@ CREATE TABLE pesanan (
     tujuan_lng        DECIMAL(10,7) NOT NULL,
     tujuan_alamat     VARCHAR(255)  NULL,
     harga_ajuan       INT           NOT NULL COMMENT 'harga awal dari penumpang (ronde 0)',
+    maks_ronde        TINYINT UNSIGNED NOT NULL DEFAULT 3,
     harga_disepakati  INT           NULL COMMENT 'terkunci setelah kesepakatan (BR-12)',
     catatan           VARCHAR(150)  NULL COMMENT 'BR-32: maks 150 karakter',
     status            ENUM('mencari_driver','disepakati','menuju_jemput','penumpang_naik',
@@ -186,6 +202,7 @@ CREATE TABLE pesanan (
     CONSTRAINT fk_pesanan_kendaraan FOREIGN KEY (id_kendaraan)
         REFERENCES kendaraan (id_kendaraan) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_pesanan_harga CHECK (harga_ajuan > 0 AND (harga_disepakati IS NULL OR harga_disepakati > 0)),
+    CONSTRAINT ck_pesanan_maks_ronde CHECK (maks_ronde BETWEEN 1 AND 3),
     -- Setelah kesepakatan, driver dan harga wajib terisi (BR-12)
     CONSTRAINT ck_pesanan_sepakat CHECK (
         status IN ('mencari_driver','dibatalkan','kedaluwarsa')
@@ -246,7 +263,8 @@ CREATE TABLE tawaran (
     ronde             TINYINT UNSIGNED NOT NULL,
     pengaju           ENUM('penumpang','driver') NOT NULL,
     harga             INT           NOT NULL,
-    tawaran_terakhir  TINYINT(1) AS (IF(ronde = 3, 1, 0)) STORED,      -- BR-09
+    maks_ronde        TINYINT UNSIGNED NOT NULL DEFAULT 3,
+    tawaran_terakhir  TINYINT(1) AS (ronde = maks_ronde) STORED,       -- BR-09
     status            ENUM('menunggu','diterima','ditolak','diganti','kedaluwarsa')
                       NOT NULL DEFAULT 'menunggu',
     dibuat_pada       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -260,6 +278,7 @@ CREATE TABLE tawaran (
     CONSTRAINT fk_tawaran_driver FOREIGN KEY (id_driver)
         REFERENCES driver (id_driver) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_tawaran_ronde CHECK (ronde BETWEEN 1 AND 3),        -- BR-08
+    CONSTRAINT ck_tawaran_batas CHECK (maks_ronde BETWEEN ronde AND 3),
     CONSTRAINT ck_tawaran_harga CHECK (harga > 0)
 ) ENGINE=InnoDB;
 

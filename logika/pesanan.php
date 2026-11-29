@@ -70,8 +70,13 @@ function buatPesananPenumpang(int $idPenumpang, array $input): array
         if ($durasi === false) {
             throw new RuntimeException('Pengaturan durasi_timer_detik belum tersedia atau tidak valid.');
         }
+        $maksRonde = filter_var(ambilNilaiPengaturan('maks_ronde'), FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1, 'max_range' => 3]]);
+        if ($maksRonde === false) {
+            throw new RuntimeException('Pengaturan maks_ronde belum tersedia atau tidak valid.');
+        }
         try {
-            $idPesanan = tambahPesananPenumpang($idPenumpang, $data, $durasi);
+            $idPesanan = tambahPesananPenumpang($idPenumpang, $data, $durasi, $maksRonde);
         } catch (PDOException $exception) {
             // Constraint skema tetap melindungi jalur penulisan lain yang tidak memakai kunci akun.
             if (($exception->errorInfo[1] ?? null) === 1062
@@ -129,25 +134,7 @@ function ambilPesananSekitarDriver(int $idDriver, array $parameter = []): array
         $offset = validasiBilanganPesanan($parameter['offset'] ?? $offset, 'offset', 0, PHP_INT_MAX);
     }
 
-    $driver = ambilKetersediaanDriver($idDriver);
-    if (!$driver['status_online']) {
-        throw new KonflikKetersediaanDriver('Ubah status menjadi online untuk melihat pesanan sekitar.');
-    }
-    if (!$driver['posisi_masih_baru']) {
-        throw new KonflikKetersediaanDriver('Kirim posisi terbaru untuk melihat pesanan sekitar.');
-    }
-    if (cariIdKendaraanAktifDriver($idDriver) === null) {
-        throw new KonflikKetersediaanDriver('Aktifkan kendaraan untuk melihat pesanan sekitar.');
-    }
-    if ($driver['sedang_menjalankan_pesanan']) {
-        throw new KonflikKetersediaanDriver('Selesaikan pesanan aktif sebelum mencari pesanan baru.');
-    }
-
-    $nilaiRadius = ambilNilaiPengaturan('radius_pesanan_km');
-    if ($nilaiRadius === null || !is_numeric($nilaiRadius) || !is_finite((float) $nilaiRadius) || (float) $nilaiRadius <= 0) {
-        throw new RuntimeException('Pengaturan radius_pesanan_km belum tersedia atau tidak valid.');
-    }
-    $pesanan = cariPesananSekitar($driver['posisi_lat'], $driver['posisi_lng'], (float) $nilaiRadius, $batas, $offset, $idPesanan);
+    $pesanan = cariKandidatPesananDriver($idDriver, $batas, $offset, $idPesanan);
     foreach ($pesanan as &$baris) {
         $baris = normalisasiDataPesanan($baris);
         $baris['jarak_km'] = (float) $baris['jarak_km'];
@@ -168,6 +155,30 @@ function ambilPesananSekitarDriver(int $idDriver, array $parameter = []): array
     $detail['penumpang'] = ['nama' => $detail['nama_penumpang'], 'foto_url' => $detail['foto_penumpang']];
     unset($detail['nama_penumpang'], $detail['foto_penumpang']);
     return $detail;
+}
+
+/** Daftar sekitar dan tawaran pertama memakai syarat ketersediaan serta radius yang sama. */
+function cariKandidatPesananDriver(int $idDriver, int $batas, int $offset, ?int $idPesanan): array
+{
+    $driver = ambilKetersediaanDriver($idDriver);
+    if (!$driver['status_online']) {
+        throw new KonflikKetersediaanDriver('Ubah status menjadi online untuk melihat pesanan sekitar.');
+    }
+    if (!$driver['posisi_masih_baru']) {
+        throw new KonflikKetersediaanDriver('Kirim posisi terbaru untuk melihat pesanan sekitar.');
+    }
+    if (cariIdKendaraanAktifDriver($idDriver) === null) {
+        throw new KonflikKetersediaanDriver('Aktifkan kendaraan untuk melihat pesanan sekitar.');
+    }
+    if ($driver['sedang_menjalankan_pesanan']) {
+        throw new KonflikKetersediaanDriver('Selesaikan pesanan aktif sebelum mencari pesanan baru.');
+    }
+
+    $nilaiRadius = ambilNilaiPengaturan('radius_pesanan_km');
+    if ($nilaiRadius === null || !is_numeric($nilaiRadius) || !is_finite((float) $nilaiRadius) || (float) $nilaiRadius <= 0) {
+        throw new RuntimeException('Pengaturan radius_pesanan_km belum tersedia atau tidak valid.');
+    }
+    return cariPesananSekitar($driver['posisi_lat'], $driver['posisi_lng'], (float) $nilaiRadius, $batas, $offset, $idPesanan);
 }
 
 function simpanCatatanPesananPenumpang(int $idPenumpang, int $idPesanan, array $input): array

@@ -10,7 +10,17 @@ require_once __DIR__ . '/../rangka/koneksi.php';
 
 const KOLOM_PESANAN = 'p.id_pesanan, p.id_penumpang, p.id_driver, p.id_kendaraan,
     p.jemput_lat, p.jemput_lng, p.jemput_alamat, p.tujuan_lat, p.tujuan_lng, p.tujuan_alamat,
-    p.harga_ajuan, p.harga_disepakati, p.catatan, p.status, p.batas_waktu, p.dibuat_pada, p.diperbarui_pada';
+    p.harga_ajuan, p.maks_ronde, p.harga_disepakati, p.catatan, p.status, p.batas_waktu, p.dibuat_pada, p.diperbarui_pada';
+
+function cariPesananNegosiasi(int $idPesanan, bool $kunci = false): ?array
+{
+    $sql = 'SELECT id_pesanan, id_penumpang, status, batas_waktu, harga_ajuan, maks_ronde,
+        GREATEST(0, TIMESTAMPDIFF(SECOND, CURRENT_TIMESTAMP, batas_waktu)) AS sisa_detik
+        FROM pesanan WHERE id_pesanan = :id';
+    $perintah = koneksiDatabase()->prepare($sql . ($kunci ? ' FOR UPDATE' : ''));
+    $perintah->execute(['id' => $idPesanan]);
+    return $perintah->fetch() ?: null;
+}
 
 function cariPesananAktifPenumpang(int $idPenumpang): ?int
 {
@@ -66,15 +76,15 @@ function cariPesananSekitar(float $lat, float $lng, float $radiusKm, int $batas,
     return $perintah->fetchAll();
 }
 
-function tambahPesananPenumpang(int $idPenumpang, array $data, int $durasi): int
+function tambahPesananPenumpang(int $idPenumpang, array $data, int $durasi, int $maksRonde): int
 {
     $db = koneksiDatabase();
     $perintah = $db->prepare("INSERT INTO pesanan
         (id_penumpang, jemput_lat, jemput_lng, jemput_alamat, tujuan_lat, tujuan_lng, tujuan_alamat,
-         harga_ajuan, catatan, status, batas_waktu)
+         harga_ajuan, catatan, status, batas_waktu, maks_ronde)
         VALUES (:id_penumpang, :jemput_lat, :jemput_lng, :jemput_alamat, :tujuan_lat, :tujuan_lng, :tujuan_alamat,
-         :harga_ajuan, :catatan, 'mencari_driver', TIMESTAMPADD(SECOND, :durasi, CURRENT_TIMESTAMP))");
-    $perintah->execute([...$data, 'id_penumpang' => $idPenumpang, 'durasi' => $durasi]);
+         :harga_ajuan, :catatan, 'mencari_driver', TIMESTAMPADD(SECOND, :durasi, CURRENT_TIMESTAMP), :maks_ronde)");
+    $perintah->execute([...$data, 'id_penumpang' => $idPenumpang, 'durasi' => $durasi, 'maks_ronde' => $maksRonde]);
     return (int) $db->lastInsertId();
 }
 
