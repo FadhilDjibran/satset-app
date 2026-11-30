@@ -1,18 +1,10 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['passenger', 'penumpang']);
+$p = require_login(['penumpang']);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $_SESSION['order'] = [
-        'pickup' => trim($_POST['pickup'] ?? ''),
-        'dest'   => trim($_POST['dest'] ?? ''),
-        'price'  => max(5000, (int)($_POST['price'] ?? 40000)),
-        'type'   => $_POST['type'] ?? 'Motor',
-    ];
-    unset($_SESSION['accepted']);
-    header('Location: ' . base_url('penumpang/tawaran.php')); exit;
-}
-$o = $_SESSION['order'] ?? ['pickup' => 'Jl. Margomulyo Indah 1', 'dest' => 'Tunjungan Plaza', 'price' => 40000, 'type' => 'Motor'];
+// Pesanan yang masih berjalan -> tawarkan untuk melanjutkan (satu penumpang hanya boleh punya satu pesanan aktif)
+$aktif = pesananAktif((int)$p['id_pengguna'], 'penumpang');
+$linkAktif = $aktif ? base_url('penumpang/' . ($aktif['status'] === 'mencari_driver' ? 'tawaran' : 'perjalanan') . '.php?id_pesanan=' . (int)$aktif['id']) : null;
 
 $active = 'beranda';
 render_top('Beranda', $active);
@@ -20,38 +12,45 @@ render_top('Beranda', $active);
 <main class="app">
   <aside class="panel">
     <h3 class="title">Mau ke mana hari ini?</h3>
-    <p class="muted">Pilih lokasi, lalu tentukan sendiri harganya.</p>
+    <p class="muted">Ketik alamat atau klik peta, lalu tentukan sendiri harganya.</p>
 
-    <form method="post" action="<?= base_url('penumpang/pesan.php') ?>" id="orderForm">
+    <?php if ($linkAktif): ?>
+      <div class="banner ok" style="display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:8px">
+        <span><b>Kamu masih punya pesanan aktif</b></span>
+        <a href="<?= $linkAktif ?>" style="color:#fff;font-weight:700;text-decoration:underline">Lihat</a>
+      </div>
+    <?php endif; ?>
+    <?php if (isset($_GET['batal'])): ?><p class="ok">Pesanan dibatalkan.</p><?php endif; ?>
+
+    <form method="post" id="orderForm" onsubmit="return false">
       <div class="card route">
         <label class="loc"><i class="dot a"></i>
-          <span><small>Jemput</small><input name="pickup" value="<?= htmlspecialchars($o['pickup']) ?>" required></span></label>
+          <span><small>Jemput <button type="button" id="useMyLoc" class="pill-static" style="border:0;padding:2px 8px;margin-left:6px">📍 Lokasiku</button></small>
+            <input name="pickup" placeholder="Ketik alamat atau klik peta" autocomplete="off" required></span></label>
         <label class="loc"><i class="dot b"></i>
-          <span><small>Tujuan</small><input name="dest" value="<?= htmlspecialchars($o['dest']) ?>" required></span></label>
+          <span><small>Tujuan</small><input name="dest" placeholder="Ketik alamat atau klik peta" autocomplete="off" required></span></label>
       </div>
 
       <div class="pills">
-        <label><input type="radio" name="type" value="Motor" <?= $o['type']==='Motor'?'checked':'' ?>><span>Motor</span></label>
-        <label><input type="radio" name="type" value="Mobil" <?= $o['type']==='Mobil'?'checked':'' ?>><span>Mobil</span></label>
-        <span class="pill-static" id="distLabel">12,4 km</span>
-        <span class="pill-static" id="durLabel">± 28 mnt</span>
+        <span class="pill-static" id="distLabel">– km</span>
+        <span class="pill-static" id="durLabel">– mnt</span>
       </div>
 
       <div class="card price">
         <small>Tawar harga kamu</small>
         <div class="stepper">
           <button type="button" data-step="-2000">−</button>
-          <input type="hidden" name="price" id="price" value="<?= (int)$o['price'] ?>">
-          <strong id="priceLabel"><?= rp($o['price']) ?></strong>
+          <input type="hidden" name="price" id="price" value="0">
+          <strong id="priceLabel">Rp 0</strong>
           <button type="button" data-step="2000" class="plus">+</button>
         </div>
-        <div class="hint"><span>Rekomendasi Rp 38.000 – 45.000</span></div>
+        <div class="hint"><span id="hint">Pilih titik jemput dan tujuan untuk melihat rekomendasi harga.</span></div>
       </div>
 
-      <div class="pay"><span>Bayar: <b id="payLabel">Tunai</b></span><a href="#" id="payChange">Ubah</a></div>
-      <button class="btn" type="submit">Cari Driver — Satset</button>
+      <div class="pay"><span>Bayar: <b>Tunai</b></span></div>
+      <button class="btn" type="submit" id="submitBtn" disabled>Cari Driver — Satset</button>
     </form>
   </aside>
   <div id="map" data-mode="route"></div>
 </main>
-<?php render_bottom('', $active); ?>
+<?php render_bottom('<script src="' . base_url('statis/skrip/peta.js') . '"></script>', $active); ?>

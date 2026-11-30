@@ -1,50 +1,49 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['driver', 'pengemudi']);
+$pg = require_login(['driver']);
+require_once dirname(__DIR__, 2) . '/logika/perjalanan.php';
+require_once dirname(__DIR__, 2) . '/logika/rating.php';
 
-if (empty($_SESSION['accepted'])) {
+$id = (int)($_GET['id_pesanan'] ?? 0);
+try {
+    $trip = ambilRiwayatPesanan($pg, ['id_pesanan' => $id]);
+} catch (Throwable $e) {
+    header('Location: ' . base_url('pengemudi/beranda.php')); exit;
+}
+if (empty($trip['boleh_memberi_rating'])) {      // belum selesai, atau sudah pernah memberi rating
     header('Location: ' . base_url('pengemudi/beranda.php')); exit;
 }
 
-$trip = $_SESSION['accepted'];
-$paxName = $trip['passenger'] ?? 'Andini Nur';
-$fare    = (int)($trip['price'] ?? 45000);
-$route   = $trip['dest'] ?? 'Rungkut Madya → Tunjungan Plaza';
+$lawan    = $trip['penumpang']['nama'] ?? 'Penumpang';
+$fare     = (int)($trip['harga_disepakati'] ?? 0);
+$alamatJ  = $trip['jemput_alamat'] ?: 'Titik jemput';
+$alamatT  = $trip['tujuan_alamat'] ?: 'Tujuan';
+$route    = $alamatJ . ' → ' . $alamatT;
 
 $error = '';
 $ratingVal = isset($_POST['rating']) ? (int)$_POST['rating'] : 5;
-if ($ratingVal < 1 || $ratingVal > 5) {
-    $ratingVal = 5;
-}
+if ($ratingVal < 1 || $ratingVal > 5) { $ratingVal = 5; }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? 'submit';
-
-    if ($action === 'skip') {
-        unset($_SESSION['accepted']);
+    if (($_POST['action'] ?? 'submit') === 'skip') {
         header('Location: ' . base_url('pengemudi/beranda.php?rated=skipped')); exit;
     }
-
-    if ($ratingVal < 1 || $ratingVal > 5) {
-        $error = 'Silakan pilih rating bintang 1 sampai 5.';
-    } else {
-        // DEMO: simpan rating penumpang ke session; ganti dengan insert ke database jika sudah siap
-        $_SESSION['last_passenger_rating'] = [
-            'passenger' => $paxName,
-            'rating'    => $ratingVal,
-            'price'     => $fare,
-            'route'     => $route,
-            'date'      => date('d M Y'),
-        ];
-        unset($_SESSION['accepted']);
+    try {
+        kirimRating($pg, ['id_pesanan' => $id, 'skor' => $ratingVal]);
         header('Location: ' . base_url('pengemudi/beranda.php?rated=1')); exit;
+    } catch (InvalidArgumentException $e) {
+        $error = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log((string)$e);
+        $error = 'Rating tidak dapat dikirim. Mungkin sudah pernah diberikan.';
     }
 }
 
-$firstNameParts = explode(' ', trim($paxName));
-$firstName      = $firstNameParts[0] ?? $paxName;
-$initials       = strtoupper(substr($paxName, 0, 1)) . strtoupper(substr(strstr($paxName, ' ') ?: ' X', 1, 1));
-$tripDate       = htmlspecialchars($trip['date'] ?? date('d M Y'));
+$paxName        = $lawan;
+$firstNameParts = explode(' ', trim($lawan));
+$firstName      = $firstNameParts[0] ?? $lawan;
+$initials       = inisial($lawan);
+$tripDate       = htmlspecialchars(date('d M Y', strtotime($trip['waktu_selesai'] ?? 'now')));
 
 $active = 'perjalanan';
 render_top('Beri Rating Penumpang', $active);

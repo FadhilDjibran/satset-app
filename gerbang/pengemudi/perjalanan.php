@@ -1,44 +1,59 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['driver', 'pengemudi']);
+$pg = require_login(['driver']);
+require_once dirname(__DIR__, 2) . '/logika/pesanan.php';
+require_once dirname(__DIR__, 2) . '/logika/perjalanan.php';
+$uid = (int)$pg['id_pengguna'];
 
-if (empty($_SESSION['accepted'])) {
-  $_SESSION['accepted'] = [
-    'passenger' => 'Andini Nur',
-    'rating'    => '★ 4,9',
-    'payment'   => 'bayar tunai',
-    'dest'      => 'Antar ke Tunjungan Plaza',
-    'distance'  => '12,4 km • ± 26 mnt lagi',
-    'price'     => 45000,
-    'stage'     => 'Berjalan',
-    'note'      => 'Tunggu di depan gerbang utama, jaket biru.',
-  ];
+$id = (int)($_GET['id_pesanan'] ?? 0);
+if ($id <= 0) {
+    $a = pesananAktif($uid, 'driver');
+    if (!$a) { header('Location: ' . base_url('pengemudi/beranda.php')); exit; }
+    $id = (int)$a['id'];
 }
 
-$trip = &$_SESSION['accepted'];
-$fare = (int)($trip['price'] ?? 45000);
-$commissionRate = 0.20;
-$commission = (int)round($fare * $commissionRate);
-$netIncome = $fare - $commission;
-
+// Ubah status perjalanan (tombol utama) -> logika/perjalanan.php
 $completedMsg = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-  $act = $_POST['action'] ?? '';
-  if ($act === 'complete_trip') {
-    $trip['stage'] = 'Selesai';
-    if (isset($_SESSION['driver_wallet'])) {
-      $_SESSION['driver_wallet']['balance'] = max(0, ($_SESSION['driver_wallet']['balance'] ?? 91000) - $commission);
-      $_SESSION['driver_wallet']['weekly_net'] = ($_SESSION['driver_wallet']['weekly_net'] ?? 412000) + $netIncome;
-      $_SESSION['driver_wallet']['weekly_comm'] = ($_SESSION['driver_wallet']['weekly_comm'] ?? 103000) + $commission;
+$errorMsg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'status') {
+    try {
+        $hasil = ubahStatusPerjalanan($uid, ['id_pesanan' => $id, 'status' => (string)($_POST['status'] ?? '')]);
+        if (($hasil['status'] ?? '') === 'selesai') {
+            $completedMsg = $hasil['pesan_komisi'] ?? 'Perjalanan selesai! Komisi dipotong dari saldo dompet.';
+        }
+    } catch (InvalidArgumentException $e) {
+        $errorMsg = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log((string)$e);
+        $errorMsg = $e instanceof RuntimeException ? $e->getMessage() : 'Status tidak dapat diubah saat ini.';
     }
-    $completedMsg = 'Perjalanan selesai! Komisi ' . rp($commission) . ' dipotong dari saldo dompet.';
-  }
 }
 
-$passName = $trip['passenger'] ?? 'Andini Nur';
-$parts = preg_split('/\s+/', trim($passName));
-$passInit = strtoupper(substr($parts[0] ?? 'A', 0, 1) . substr($parts[1] ?? ($parts[0] ?? 'N'), 0, 1));
-$stage = $trip['stage'] ?? 'Berjalan';
+try {
+    $trip = pantauPerjalanan($uid, 'driver', $id);
+} catch (Throwable $e) {
+    header('Location: ' . base_url('pengemudi/beranda.php')); exit;
+}
+$status  = $trip['status'];
+$aksi    = $trip['aksi_diizinkan'] ?? [];
+$det     = $trip['detail_pesanan'] ?? [];
+$fare    = (int)($trip['harga_disepakati'] ?? $trip['harga_ajuan']);
+$komisi  = (int)($det['nominal_komisi'] ?? 0);
+$persen  = rtrim(rtrim((string)($det['persen_komisi'] ?? '0'), '0'), '.');
+$bersih  = (int)($det['pendapatan_bersih'] ?? ($fare - $komisi));
+$passName = $trip['penumpang']['nama'] ?? 'Penumpang';
+$passInit = inisial($passName);
+$note    = (string)($trip['catatan'] ?? '');
+$alamatT = $trip['tujuan_alamat'] ?: sprintf('%.5f, %.5f', $trip['tujuan_lat'], $trip['tujuan_lng']);
+$alamatJ = $trip['jemput_alamat'] ?: sprintf('%.5f, %.5f', $trip['jemput_lat'], $trip['jemput_lng']);
+$stageLabel = ['disepakati' => 'Siap berangkat', 'menuju_jemput' => 'Menuju jemput', 'penumpang_naik' => 'Penumpang naik',
+               'berjalan' => 'Berjalan', 'selesai' => 'Selesai', 'dibatalkan' => 'Dibatalkan', 'kedaluwarsa' => 'Kedaluwarsa'][$status] ?? $status;
+$tombol = ['menuju_jemput' => 'Mulai menuju jemput', 'penumpang_naik' => 'Penumpang sudah naik',
+           'berjalan' => 'Mulai perjalanan', 'selesai' => 'Selesaikan Perjalanan'];
+$next = null;
+foreach ($aksi as $a) { if (isset($tombol[$a])) { $next = $a; break; } }
+$seg2 = in_array($status, ['penumpang_naik', 'berjalan', 'selesai'], true);
+$seg3 = $status === 'selesai';
 
 $active = 'perjalanan';
 render_top('Perjalanan Aktif', $active);
@@ -86,10 +101,13 @@ render_top('Perjalanan Aktif', $active);
   </section>
 
   <aside class="at-side">
-    <span class="at-stage-pill">Penumpang naik • <?= htmlspecialchars($stage) ?></span>
-    <h2 class="at-title"><?= htmlspecialchars($trip['dest'] ?? 'Antar ke Tunjungan Plaza') ?></h2>
-    <p class="at-sub"><?= htmlspecialchars($trip['distance'] ?? '12,4 km • ± 26 mnt lagi') ?></p>
+    <span class="at-stage-pill"><?= htmlspecialchars($stageLabel) ?></span>
+    <h2 class="at-title">Antar ke <?= htmlspecialchars($alamatT) ?></h2>
+    <p class="at-sub">Jemput di <?= htmlspecialchars($alamatJ) ?></p>
 
+    <?php if ($errorMsg): ?>
+      <div class="at-done-banner" style="background:#fee4e2;color:#b42318"><?= htmlspecialchars($errorMsg) ?></div>
+    <?php endif; ?>
     <?php if ($completedMsg): ?>
       <div class="at-done-banner"><?= htmlspecialchars($completedMsg) ?></div>
     <?php endif; ?>
@@ -100,43 +118,46 @@ render_top('Perjalanan Aktif', $active);
           <span class="pax-av"><?= htmlspecialchars($passInit) ?></span>
           <div>
             <div class="pax-name"><?= htmlspecialchars($passName) ?></div>
-            <div class="pax-meta"><?= htmlspecialchars($trip['rating'] ?? '★ 4,9') ?> • <?= htmlspecialchars($trip['payment'] ?? 'bayar tunai') ?></div>
+            <div class="pax-meta">bayar tunai</div>
           </div>
         </div>
         <div class="pax-fare"><?= rp($fare) ?></div>
       </div>
-      <?php if (!empty($trip['note'])): ?>
-        <div class="pax-note"><b>Catatan penumpang:</b> <?= htmlspecialchars($trip['note']) ?></div>
+      <?php if ($note !== ''): ?>
+        <div class="pax-note"><b>Catatan penumpang:</b> <?= htmlspecialchars($note) ?></div>
       <?php endif; ?>
     </div>
 
     <div class="earn-box">
       <div class="earn-title">Rincian pendapatan</div>
       <div class="earn-row"><span>Harga sepakat</span><span><?= rp($fare) ?></span></div>
-      <div class="earn-row minus"><span>Komisi 20% (dari saldo)</span><span>− <?= rp($commission) ?></span></div>
-      <div class="earn-total"><span>Diterima</span><span><?= rp($netIncome) ?></span></div>
+      <div class="earn-row minus"><span>Komisi <?= $persen ?>% (dari saldo)</span><span>− <?= rp($komisi) ?></span></div>
+      <div class="earn-total"><span>Diterima</span><span><?= rp($bersih) ?></span></div>
     </div>
 
     <div>
       <div class="stepper-bar">
         <div class="step-seg done"></div>
-        <div class="step-seg <?= in_array($stage, ['Berjalan', 'Selesai'], true) ? 'done' : '' ?>"></div>
-        <div class="step-seg <?= $stage === 'Selesai' ? 'done' : '' ?>"></div>
+        <div class="step-seg <?= $seg2 ? 'done' : '' ?>"></div>
+        <div class="step-seg <?= $seg3 ? 'done' : '' ?>"></div>
       </div>
       <div class="step-lbls">
         <span>Menuju jemput</span>
-        <span><?= htmlspecialchars($stage) ?></span>
+        <span><?= htmlspecialchars($stageLabel) ?></span>
         <span>Selesai</span>
       </div>
     </div>
 
-    <?php if ($stage === 'Selesai'): ?>
-      <a href="<?= base_url('pengemudi/rating.php') ?>" class="btn-finish-trip">Beri Rating Penumpang →</a>
-    <?php else: ?>
+    <?php if ($status === 'selesai'): ?>
+      <a href="<?= base_url('pengemudi/rating.php?id_pesanan=' . $id) ?>" class="btn-finish-trip">Beri Rating Penumpang →</a>
+    <?php elseif ($next): ?>
       <form method="post" style="margin:0;">
-        <input type="hidden" name="action" value="complete_trip">
-        <button type="submit" class="btn-finish-trip">Selesaikan Perjalanan</button>
+        <input type="hidden" name="action" value="status">
+        <input type="hidden" name="status" value="<?= htmlspecialchars($next) ?>">
+        <button type="submit" class="btn-finish-trip"><?= htmlspecialchars($tombol[$next]) ?></button>
       </form>
+    <?php else: ?>
+      <a href="<?= base_url('pengemudi/beranda.php') ?>" class="btn-finish-trip">Kembali ke beranda</a>
     <?php endif; ?>
 
     <a href="<?= base_url('pengemudi/laporan.php') ?>" class="lnk-report-issue">Laporkan masalah</a>
@@ -144,43 +165,10 @@ render_top('Perjalanan Aktif', $active);
 </main>
 
 <?php
-$paxJson  = json_encode($passName, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT);
-$destJson = json_encode($trip['dest'] ?? 'Tujuan', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT);
-$script = <<<JS
-<script>
-(function(){
-  if (typeof L !== 'undefined' && document.getElementById('tripLeafletMap')) {
-    var pickupPos = [-7.3295, 112.7681]; // Titik jemput (Rungkut)
-    var destPos   = [-7.2624, 112.7381]; // Titik tujuan (Tunjungan Plaza)
-    var paxName   = {$paxJson};
-    var destLabel = {$destJson};
-
-    var map = L.map('tripLeafletMap');
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
-
-    var routeCoords = [
-      pickupPos,
-      [-7.3120, 112.7580],
-      [-7.2890, 112.7480],
-      destPos
-    ];
-    var routeLine = L.polyline(routeCoords, { color: '#00A896', weight: 5, opacity: 0.9 }).addTo(map);
-
-    L.marker(pickupPos, {
-      icon: L.divIcon({ className: '', html: '<div class="lf-pax-pill">● ' + paxName + '</div>', iconAnchor: [45, 14] })
-    }).addTo(map).bindPopup('<b>Titik Jemput</b><br>' + paxName);
-
-    L.marker(destPos, {
-      icon: L.divIcon({ className: '', html: '<div class="lf-dest-pill">🏁 ' + destLabel + '</div>', iconAnchor: [60, 14] })
-    }).addTo(map).bindPopup('<b>Tujuan</b><br>' + destLabel);
-
-    map.fitBounds(routeLine.getBounds(), { padding: [55, 55] });
-  }
-})();
-</script>
-JS;
-render_bottom($script, $active);
-?>
+$cfg = js_config('SATSET_TRIP', [
+    'peran' => 'driver', 'id' => $id, 'status' => $status, 'mapId' => 'tripLeafletMap',
+    'jemput' => [(float)$trip['jemput_lat'], (float)$trip['jemput_lng']],
+    'tujuan' => [(float)$trip['tujuan_lat'], (float)$trip['tujuan_lng']],
+    'rute' => $det['rute_geojson'] ?? null,
+]);
+render_bottom($cfg . '<script src="' . base_url('statis/skrip/posisi.js') . '"></script>', 'perjalanan');

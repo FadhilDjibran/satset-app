@@ -1,35 +1,50 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
 
-if (!empty($_SESSION['user'])) {
-    header('Location: ' . base_url('index.php')); exit;
+if (isset($_SESSION['pengguna_id'])) {
+    header('Location: ' . base_url(penggunaDariSesi() ? 'index.php' : 'akses/daftar.php')); exit;
 }
 
-$error = ''; 
-$role = 'passenger';
+$error = '';
+$role  = 'penumpang';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $role    = ($_POST['role'] ?? '') === 'driver' ? 'driver' : 'passenger';
-    $name    = trim($_POST['name'] ?? '');
-    $email   = strtolower(trim($_POST['email'] ?? ''));
-    $phone   = preg_replace('/[^0-9+]/', '', $_POST['phone'] ?? '');
-    $pass    = $_POST['password'] ?? '';
-    $pass2   = $_POST['password2'] ?? '';
-    $plate   = strtoupper(trim($_POST['plate'] ?? ''));
-    $vehicle = ($_POST['vehicle'] ?? 'Motor') === 'Mobil' ? 'Mobil' : 'Motor';
+    $role  = ($_POST['role'] ?? '') === 'driver' ? 'driver' : 'penumpang';
+    $nama  = trim($_POST['name'] ?? '');
+    $email = strtolower(trim($_POST['email'] ?? ''));
+    $hp    = preg_replace('/[\s\-().]/', '', $_POST['phone'] ?? '');
+    $pass  = $_POST['password'] ?? '';
+    $pass2 = $_POST['password2'] ?? '';
 
-    if ($name === '') $error = 'Nama lengkap wajib diisi.';
-    elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) $error = 'Format email tidak valid.';
-    elseif ($phone !== '' && !preg_match('/^(\+62|62|0)[0-9]{8,13}$/', $phone)) $error = 'Format no. HP tidak valid (contoh 081234567890).';
-    elseif (strlen($pass) < 8) $error = 'Kata sandi minimal 8 karakter.';
-    elseif ($pass !== $pass2) $error = 'Konfirmasi kata sandi tidak sama.';
-    elseif ($role === 'driver' && !preg_match('/^[A-Z]{1,2}\s?[0-9]{1,4}\s?[A-Z]{0,3}$/', $plate)) $error = 'Plat nomor tidak valid (contoh: L 1234 AB).';
-    elseif (email_taken($email, $role)) $error = 'Email ini sudah terdaftar sebagai ' . ($role === 'driver' ? 'driver' : 'penumpang') . '. Silakan masuk.';
-    else {
+    if ($pass !== $pass2) {
+        $error = 'Konfirmasi kata sandi tidak sama.';
+    } else {
+        $input = ['nama' => $nama, 'email' => $email, 'nomor_hp' => $hp, 'password' => $pass];
         try {
-            create_user($role, $name, $email, $phone, $pass, $role === 'driver' ? $plate : null, $role === 'driver' ? $vehicle : null);
+            if ($role === 'driver') {
+                $input['kendaraan'] = [
+                    'merek'       => trim($_POST['merek'] ?? ''),
+                    'model'       => trim($_POST['model'] ?? '') ?: null,
+                    'plat_nomor'  => trim($_POST['plate'] ?? ''),
+                    'warna'       => trim($_POST['warna'] ?? ''),
+                    'jumlah_roda' => 4,
+                ];
+                registrasiDriver($input);
+            } else {
+                registrasiPenumpang($input);
+            }
             header('Location: ' . base_url('akses/masuk.php?registered=1')); exit;
+        } catch (InvalidArgumentException $e) {
+            $error = $e->getMessage();
         } catch (PDOException $e) {
-            $error = 'Gagal menyimpan akun. Coba lagi.';
+            if ($e->getCode() === '23000') {
+                $error = 'Email atau no. HP ini sudah terdaftar.';
+            } else {
+                error_log((string)$e);
+                $error = 'Gagal menyimpan akun. Coba lagi.';
+            }
+        } catch (Throwable $e) {
+            error_log((string)$e);
+            $error = 'Terjadi kesalahan server. Coba lagi.';
         }
     }
 }
@@ -65,7 +80,7 @@ auth_page_top('Daftar');
   <p class="subtitle">Peran tidak dapat diubah setelah mendaftar.</p>
 
   <div class="tabs-container">
-    <input type="radio" name="role" id="r1" value="passenger" <?= $role==='passenger'?'checked':'' ?>>
+    <input type="radio" name="role" id="r1" value="penumpang" <?= $role==='penumpang'?'checked':'' ?>>
     <label for="r1">Penumpang</label>
 
     <input type="radio" name="role" id="r2" value="driver" <?= $role==='driver'?'checked':'' ?>>
@@ -83,25 +98,25 @@ auth_page_top('Daftar');
       <input type="email" name="email" placeholder="andini@email.com" required value="<?= htmlspecialchars($_POST['email'] ?? '') ?>">
     </div>
     <div class="field">
-      <span>No. HP (opsional)</span>
-      <input type="tel" name="phone" placeholder="0812 3456 7890" value="<?= htmlspecialchars($_POST['phone'] ?? '') ?>">
+      <span>No. HP</span>
+      <input type="tel" name="phone" placeholder="0812 3456 7890" required value="<?= htmlspecialchars($_POST['phone'] ?? '') ?>">
     </div>
   </div>
 
   <div class="drv-only" style="display:none">
     <div class="field-row">
-      <div class="field">
-        <span>Jenis kendaraan</span>
-        <select name="vehicle">
-          <option <?= ($_POST['vehicle'] ?? '') === 'Motor' ? 'selected' : '' ?>>Motor</option>
-          <option <?= ($_POST['vehicle'] ?? '') === 'Mobil' ? 'selected' : '' ?>>Mobil</option>
-        </select>
-      </div>
-      <div class="field">
-        <span>Plat nomor</span>
-        <input name="plate" placeholder="L 1234 AB" value="<?= htmlspecialchars($_POST['plate'] ?? '') ?>">
-      </div>
+      <div class="field"><span>Merek kendaraan</span>
+        <input name="merek" placeholder="Toyota" value="<?= htmlspecialchars($_POST['merek'] ?? '') ?>"></div>
+      <div class="field"><span>Model (opsional)</span>
+        <input name="model" placeholder="Avanza" value="<?= htmlspecialchars($_POST['model'] ?? '') ?>"></div>
     </div>
+    <div class="field-row">
+      <div class="field"><span>Plat nomor</span>
+        <input name="plate" placeholder="L 1234 AB" value="<?= htmlspecialchars($_POST['plate'] ?? '') ?>"></div>
+      <div class="field"><span>Warna</span>
+        <input name="warna" placeholder="Hitam" value="<?= htmlspecialchars($_POST['warna'] ?? '') ?>"></div>
+    </div>
+    <p class="subtitle" style="margin-top:-6px">SATSET melayani kendaraan roda 4.</p>
   </div>
 
   <div class="field">

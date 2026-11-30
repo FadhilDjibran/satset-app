@@ -1,18 +1,33 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['driver', 'pengemudi']);
+$pg = require_login(['driver']);
+require_once dirname(__DIR__, 2) . '/logika/dompet.php';
 
-// DEMO: ganti dengan data saldo & mutasi dari database
-$balance        = $_SESSION['driver_wallet']['balance'] ?? 91000;
-$weeklyNet      = $_SESSION['driver_wallet']['weekly_net'] ?? 412000;
-$weeklyComm     = $_SESSION['driver_wallet']['weekly_comm'] ?? 103000;
-$transactions   = $_SESSION['driver_wallet']['transactions'] ?? [
-  ['27-11-2026 17:30', 'Komisi', 'Pesanan #1', -9000, 91000],
-  ['26-11-2026 20:05', 'Komisi', 'Pesanan #18', -7000, 100000],
-  ['26-11-2026 09:00', 'Top-up', 'Oleh Admin SATSET', 50000, 107000],
-  ['25-11-2026 18:40', 'Komisi', 'Pesanan #12', -11000, 57000],
-  ['20-11-2026 09:00', 'Top-up', 'Saldo awal (simulasi)', 100000, 100000],
-];
+$dompet  = ambilDompet($pg);
+$balance = (int)$dompet['saldo'];
+try {
+    $mingguan = ambilPendapatanDriver($pg, [
+        'tanggal_mulai'   => date('Y-m-d', strtotime('-6 days')),
+        'tanggal_selesai' => date('Y-m-d'),
+    ])['ringkasan'];
+} catch (Throwable $e) {
+    $mingguan = [];
+}
+$weeklyNet  = (int)($mingguan['total_bersih_diketahui'] ?? 0);
+$weeklyComm = (int)($mingguan['total_komisi_diketahui'] ?? 0);
+
+// Baris: [tanggal, jenis, keterangan, nominal bertanda, saldo sesudah]
+$transactions = [];
+foreach (ambilTransaksiDompet($pg, ['batas' => 50]) as $t) {
+    $komisi = $t['jenis'] === 'komisi';
+    $transactions[] = [
+        date('d-m-Y H:i', strtotime($t['dibuat_pada'])),
+        $komisi ? 'Komisi' : 'Top-up',
+        $t['keterangan'] ?: ($komisi ? 'Pesanan #' . $t['id_pesanan'] : 'Oleh ' . ($t['nama_admin'] ?: 'Admin SATSET')),
+        $komisi ? -(int)$t['nominal'] : (int)$t['nominal'],
+        (int)$t['saldo_sesudah'],
+    ];
+}
 
 $active = 'wallet';
 render_top('Dompet', $active);

@@ -1,14 +1,8 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['driver', 'pengemudi']);
+$pg = require_login(['driver']);
 
-$rows = [
-  ['27-11-2026 16:48', 'Rungkut Madya → Tunjungan Plaza', 'Andini Nur • ★ 5', 45000, 'Selesai'],
-  ['25-11-2026 07:10', 'UPN Veteran Jatim → Stasiun Gubeng', 'Budi Santoso • ★ 4', 32000, 'Selesai'],
-  ['22-11-2026 19:02', 'Galaxy Mall → Bandara Juanda', '–', 50000, 'Kedaluwarsa'],
-  ['20-11-2026 12:30', 'ITS Sukolilo → Pakuwon Mall', 'Citra Dewi', 55000, 'Dibatalkan'],
-  ['18-11-2026 08:15', 'Rungkut Madya → Kampus UNAIR', 'Dimas Hidayat • ★ 5', 38000, 'Selesai'],
-];
+$rows = baris_riwayat($pg, 'penumpang');
 
 $active = 'riwayat';
 render_top('Riwayat Orderan', $active);
@@ -66,12 +60,12 @@ render_top('Riwayat Orderan', $active);
             $routeParts = explode('→', $r[1], 2);
             $status = $r[4];
             $badgeClass = $status === 'Selesai' ? 'st-selesai' : ($status === 'Kedaluwarsa' ? 'st-kedaluwarsa' : 'st-dibatalkan');
-            $netReceived = (int)round($r[3] * 0.8);
+            $netReceived = $r[7] ?? (int)round($r[3] * 0.8);
           ?>
           <tr data-status="<?= htmlspecialchars($status) ?>">
             <td><?= htmlspecialchars($r[0]) ?></td>
             <td><b><?= htmlspecialchars(trim($routeParts[0])) ?></b> → <?= htmlspecialchars(trim($routeParts[1] ?? '')) ?></td>
-            <td><?= htmlspecialchars($r[2]) ?></td>
+            <td><?= htmlspecialchars($r[2]) ?><?php if ($r[6]): ?> · <a href="<?= base_url('pengemudi/rating.php?id_pesanan=' . $r[5]) ?>">Beri rating</a><?php endif; ?></td>
             <td class="col-price"><?= rp($r[3]) ?></td>
             <td class="col-net"><?= $status === 'Selesai' ? rp($netReceived) : '–' ?></td>
             <td><span class="status-badge <?= $badgeClass ?>"><?= htmlspecialchars($status) ?></span></td>

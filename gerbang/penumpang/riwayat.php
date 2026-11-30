@@ -1,16 +1,10 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['passenger', 'penumpang']);
+$pg = require_login(['penumpang']);
 
 // DEMO: ganti dengan query database
 // Format: [Tanggal, Rute, Driver, Harga, Status]
-$rows = [
-  ['27-11-2026 16:48', 'Rungkut Madya → Tunjungan Plaza', 'Budi Santoso • ★ 5', 45000, 'Selesai'],
-  ['25-11-2026 07:10', 'UPN Veteran Jatim → Stasiun Gubeng', 'Rina Amelia • ★ 4', 32000, 'Selesai'],
-  ['22-11-2026 19:02', 'Galaxy Mall → Bandara Juanda', '–', 50000, 'Kedaluwarsa'],
-  ['20-11-2026 12:30', 'ITS Sukolilo → Pakuwon Mall', 'Dimas Hidayat', 55000, 'Dibatalkan'],
-  ['18-11-2026 08:15', 'Rungkut Madya → Kampus UNAIR', 'Budi Santoso • ★ 5', 38000, 'Selesai'],
-];
+$rows = baris_riwayat($pg, 'driver');
 
 $active = 'riwayat';
 render_top('Riwayat', $active);
@@ -81,7 +75,7 @@ render_top('Riwayat', $active);
             <td class="col-route">
               <b><?= htmlspecialchars($origin) ?></b><?php if ($dest !== ''): ?> → <?= htmlspecialchars($dest) ?><?php endif; ?>
             </td>
-            <td><?= htmlspecialchars($r[2]) ?></td>
+            <td><?= htmlspecialchars($r[2]) ?><?php if ($r[6]): ?> · <a href="<?= base_url('penumpang/rating.php?id_pesanan=' . $r[5]) ?>">Beri rating</a><?php endif; ?></td>
             <td class="col-price"><?= rp($r[3]) ?></td>
             <td><span class="status-badge <?= $badgeClass ?>"><?= htmlspecialchars($status) ?></span></td>
           </tr>

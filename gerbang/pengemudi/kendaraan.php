@@ -1,74 +1,51 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['driver', 'pengemudi']);
+$pg = require_login(['driver']);
+require_once dirname(__DIR__, 2) . '/logika/kendaraan.php';
+$uid = (int)$pg['id_pengguna'];
 
-$user = &$_SESSION['user'];
-$veh  = &$_SESSION['driver_vehicle'];
-
-if (!is_array($veh)) {
-  $veh = [
-    'model' => $user['vehicle_model'] ?? 'Toyota Avanza',
-    'plate' => $user['plate'] ?? 'L 1234 AB',
-    'color' => $user['vehicle_color'] ?? 'Hitam',
-    'type'  => $user['vehicle_type'] ?? 'Mobil • roda 4',
-    'photo' => $user['vehicle_photo'] ?? '',
-  ];
-}
+$daftar = ambilDaftarKendaraanDriver($uid);
+$k = $daftar[0] ?? null;
 
 $msg = '';
 $err = '';
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-  $model = trim($_POST['model'] ?? '');
-  $plate = strtoupper(trim($_POST['plate'] ?? ''));
-  $color = trim($_POST['color'] ?? '');
-  $type  = 'Mobil • roda 4';
-
-  if ($model === '') {
-    $err = 'Merek dan model wajib diisi.';
-  } elseif (!preg_match('/^[A-Z]{1,2}\s?[0-9]{1,4}\s?[A-Z]{0,3}$/', $plate)) {
-    $err = 'Format plat nomor tidak valid (contoh: L 1234 AB).';
-  } elseif ($color === '') {
-    $err = 'Warna kendaraan wajib diisi.';
-  } else {
-    $photoPath = $veh['photo'] ?? '';
-
-    if (!empty($_FILES['vehicle_photo']['name']) && ($_FILES['vehicle_photo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
-      $ext = strtolower(pathinfo($_FILES['vehicle_photo']['name'], PATHINFO_EXTENSION));
-      if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-        $err = 'Foto kendaraan harus berformat JPG, PNG, atau WEBP.';
-      } elseif (($_FILES['vehicle_photo']['size'] ?? 0) > 4 * 1024 * 1024) {
-        $err = 'Ukuran foto kendaraan maksimal 4 MB.';
-      } else {
-        // Simpan ke gerbang/unggahan/kendaraan/ sesuai struktur BE
-        $dir = dirname(__DIR__) . '/unggahan/kendaraan';
-        if (!is_dir($dir)) {
-          @mkdir($dir, 0775, true);
+    if (!$k) {
+        $err = 'Belum ada kendaraan terdaftar pada akunmu.';
+    } else {
+        // Form memakai satu kolom "Merek dan model": kata pertama = merek, sisanya = model
+        $parts = preg_split('/\s+/', trim($_POST['model'] ?? ''), 2);
+        $input = [
+            'merek'      => $parts[0] ?? '',
+            'model'      => ($parts[1] ?? '') !== '' ? $parts[1] : null,
+            'plat_nomor' => strtoupper(trim($_POST['plate'] ?? '')),
+            'warna'      => trim($_POST['color'] ?? ''),
+        ];
+        try {
+            $foto = (!empty($_FILES['vehicle_photo']['name']) && ($_FILES['vehicle_photo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK)
+                ? fotoDariFormKendaraan(['foto_url' => $_FILES['vehicle_photo']]) : null;
+            perbaruiKendaraanDriver($uid, (int)$k['id_kendaraan'], $input, $foto);
+            $msg = 'Data kendaraan berhasil disimpan.';
+            $k = ambilDaftarKendaraanDriver($uid)[0] ?? $k;
+        } catch (InvalidArgumentException $e) {
+            $err = $e->getMessage();
+        } catch (PDOException $e) {
+            $err = $e->getCode() === '23000' ? 'Plat nomor ini sudah terdaftar.' : 'Data kendaraan tidak dapat disimpan.';
+            error_log((string)$e);
+        } catch (Throwable $e) {
+            error_log((string)$e);
+            $err = 'Data kendaraan tidak dapat disimpan.';
         }
-        $fileName = 'v_' . ($user['id'] ?? 'drv') . '_' . time() . '.' . $ext;
-        if (@move_uploaded_file($_FILES['vehicle_photo']['tmp_name'], $dir . '/' . $fileName)) {
-          $photoPath = 'unggahan/kendaraan/' . $fileName;
-        }
-      }
     }
-
-    if ($err === '') {
-      $veh['model'] = $model;
-      $veh['plate'] = $plate;
-      $veh['color'] = $color;
-      $veh['type']  = $type;
-      $veh['photo'] = $photoPath;
-
-      $user['vehicle_model'] = $model;
-      $user['plate']         = $plate;
-      $user['vehicle_color'] = $color;
-      $user['vehicle_type']  = $type;
-      $user['vehicle_photo'] = $photoPath;
-
-      $msg = 'Data kendaraan berhasil disimpan.';
-    }
-  }
 }
+
+$veh = [
+    'model' => $k ? trim(($k['merek'] ?? '') . ' ' . ($k['model'] ?? '')) : '',
+    'plate' => $k['plat_nomor'] ?? '',
+    'color' => $k['warna'] ?? '',
+    'type'  => 'Mobil • roda 4',
+    'photo' => $k['foto_url'] ?? '',
+];
 
 $active = 'kendaraan';
 render_top('Kendaraan', $active);

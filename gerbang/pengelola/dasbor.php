@@ -1,30 +1,39 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['admin', 'pengelola']);
+$pg = require_login(['admin']);
 
-// DEMO: ganti dengan query agregasi dari database
+$db = koneksiDatabase();
+$one = static fn(string $sql) => (int)$db->query($sql)->fetchColumn();
 $stats = [
-  'total_users'   => 128,
-  'online_driver' => 17,
-  'today_orders'  => 46,
-  'new_reports'   => 3,
+  'total_users'   => $one("SELECT COUNT(*) FROM pengguna WHERE peran <> 'admin'"),
+  'online_driver' => $one("SELECT COUNT(*) FROM driver WHERE status_online = 1"),
+  'today_orders'  => $one("SELECT COUNT(*) FROM pesanan WHERE DATE(dibuat_pada) = CURDATE()"),
+  'new_reports'   => $one("SELECT COUNT(*) FROM laporan WHERE status = 'baru'"),
 ];
 
-$statusBreakdown = [
-  ['label' => 'Selesai',        'count' => 32, 'color' => '#00B49E'],
-  ['label' => 'Berjalan',       'count' => 5,  'color' => '#00B49E'],
-  ['label' => 'Mencari driver', 'count' => 4,  'color' => '#00B49E'],
-  ['label' => 'Dibatalkan',     'count' => 3,  'color' => '#D97706'],
-  ['label' => 'Kedaluwarsa',    'count' => 2,  'color' => '#D97706'],
-];
+$grup = ['Selesai' => ['selesai'], 'Berjalan' => ['disepakati', 'menuju_jemput', 'penumpang_naik', 'berjalan'],
+         'Mencari driver' => ['mencari_driver'], 'Dibatalkan' => ['dibatalkan'], 'Kedaluwarsa' => ['kedaluwarsa']];
+$warna = ['Selesai' => '#00B49E', 'Berjalan' => '#00B49E', 'Mencari driver' => '#00B49E', 'Dibatalkan' => '#D97706', 'Kedaluwarsa' => '#D97706'];
+$hitung = [];
+foreach ($db->query("SELECT status, COUNT(*) n FROM pesanan WHERE DATE(dibuat_pada) = CURDATE() GROUP BY status")->fetchAll() as $r) {
+  $hitung[$r['status']] = (int)$r['n'];
+}
+$statusBreakdown = [];
+foreach ($grup as $label => $daftar) {
+  $statusBreakdown[] = ['label' => $label, 'count' => array_sum(array_map(fn($s) => $hitung[$s] ?? 0, $daftar)), 'color' => $warna[$label]];
+}
 $maxCount = max(1, max(array_column($statusBreakdown, 'count')));
 
-$recentOrders = [
-  ['id' => 46, 'passenger' => 'Raka Pratama',  'driver' => '–',            'dest' => 'Bandara Juanda',  'price' => 50000, 'status' => 'Mencari driver'],
-  ['id' => 45, 'passenger' => 'Dewi Lestari',  'driver' => 'Budi Santoso', 'dest' => 'Tunjungan Plaza', 'price' => 45000, 'status' => 'Berjalan'],
-  ['id' => 44, 'passenger' => 'Sari Wulandari','driver' => 'Siti Aminah',  'dest' => 'Stasiun Gubeng',  'price' => 32000, 'status' => 'Selesai'],
-  ['id' => 43, 'passenger' => 'Rizky Pratama', 'driver' => 'Rina Amelia',  'dest' => 'Waru',            'price' => 35000, 'status' => 'Selesai'],
-];
+$labelStatus = ['mencari_driver' => 'Mencari driver', 'disepakati' => 'Berjalan', 'menuju_jemput' => 'Berjalan', 'penumpang_naik' => 'Berjalan',
+                'berjalan' => 'Berjalan', 'selesai' => 'Selesai', 'dibatalkan' => 'Dibatalkan', 'kedaluwarsa' => 'Kedaluwarsa'];
+$recentOrders = [];
+foreach ($db->query(
+  "SELECT o.id_pesanan, pn.nama AS penumpang, dr.nama AS driver, o.tujuan_alamat, COALESCE(o.harga_disepakati, o.harga_ajuan) AS harga, o.status
+   FROM pesanan o JOIN pengguna pn ON pn.id_pengguna = o.id_penumpang LEFT JOIN pengguna dr ON dr.id_pengguna = o.id_driver
+   ORDER BY o.id_pesanan DESC LIMIT 4")->fetchAll() as $r) {
+  $recentOrders[] = ['id' => (int)$r['id_pesanan'], 'passenger' => $r['penumpang'], 'driver' => $r['driver'] ?? '–',
+                     'dest' => $r['tujuan_alamat'] ?: 'Tujuan', 'price' => (int)$r['harga'], 'status' => $labelStatus[$r['status']] ?? $r['status']];
+}
 
 $active = 'dasbor';
 render_top('Dasbor Pengelola', $active);

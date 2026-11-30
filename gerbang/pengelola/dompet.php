@@ -1,34 +1,38 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['admin', 'pengelola']);
-
-if (empty($_SESSION['admin_driver_wallets'])) {
-  $_SESSION['admin_driver_wallets'] = [
-    ['id' => 1, 'name' => 'Budi Santoso',  'plate' => 'L 1234 AB', 'balance' => 91000,  'comm_month' => 103000],
-    ['id' => 2, 'name' => 'Siti Aminah',   'plate' => 'W 5678 CD', 'balance' => 100000, 'comm_month' => 0],
-    ['id' => 3, 'name' => 'Rina Amelia',   'plate' => 'L 8891 KA', 'balance' => 4000,   'comm_month' => 96000],
-    ['id' => 4, 'name' => 'Dimas Hidayat', 'plate' => 'L 5520 XY', 'balance' => 58000,  'comm_month' => 42000],
-  ];
-}
+$pg = require_login(['admin']);
+require_once dirname(__DIR__, 2) . '/logika/dompet.php';
 
 $flash = '';
+$flashErr = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'topup') {
   $drvId  = (int)($_POST['driver_id'] ?? 0);
   $amount = (int)preg_replace('/[^0-9]/', '', $_POST['amount'] ?? '0');
-  if ($drvId > 0 && $amount > 0) {
-    foreach ($_SESSION['admin_driver_wallets'] as &$dw) {
-      if ($dw['id'] === $drvId) {
-        $dw['balance'] += $amount;
-        $flash = 'Top-up ' . rp($amount) . ' untuk ' . $dw['name'] . ' berhasil.';
-        break;
-      }
-    }
-    unset($dw);
+  try {
+    topupDompet($pg, ['id_driver' => $drvId, 'nominal' => $amount, 'keterangan' => 'Top-up oleh admin']);
+    $flash = 'Top-up ' . rp($amount) . ' berhasil.';
+  } catch (InvalidArgumentException $e) {
+    $flashErr = $e->getMessage();
+  } catch (Throwable $e) {
+    error_log((string)$e);
+    $flashErr = 'Top-up gagal diproses.';
   }
 }
 
-$wallets = $_SESSION['admin_driver_wallets'];
-$firstDrv = $wallets[0];
+$wallets = koneksiDatabase()->query(
+  "SELECT p.id_pengguna AS id, p.nama AS name, COALESCE(MAX(k.plat_nomor), '–') AS plate, d.saldo AS balance,
+          COALESCE((SELECT SUM(t.nominal) FROM transaksi t WHERE t.id_dompet = d.id_dompet AND t.jenis = 'komisi'
+                    AND t.dibuat_pada >= DATE_FORMAT(NOW(), '%Y-%m-01')), 0) AS comm_month
+   FROM pengguna p
+   JOIN dompet d ON d.id_driver = p.id_pengguna
+   LEFT JOIN kendaraan k ON k.id_driver = p.id_pengguna
+   WHERE p.peran = 'driver'
+   GROUP BY p.id_pengguna, p.nama, d.saldo
+   ORDER BY p.nama"
+)->fetchAll();
+foreach ($wallets as &$w) { $w['id'] = (int)$w['id']; $w['balance'] = (int)$w['balance']; $w['comm_month'] = (int)$w['comm_month']; }
+unset($w);
+$firstDrv = $wallets[0] ?? ['id' => 0, 'name' => '–', 'plate' => '–', 'balance' => 0, 'comm_month' => 0];
 $active = 'dompet';
 render_top('Dompet Driver', $active);
 ?>
@@ -76,6 +80,9 @@ render_top('Dompet Driver', $active);
     <input type="text" id="drvWalletSearch" class="adw-search" placeholder="Cari driver">
   </div>
 
+  <?php if ($flashErr): ?>
+    <div class="flash-ok" style="background:#fee4e2;color:#b42318"><?= htmlspecialchars($flashErr) ?></div>
+  <?php endif; ?>
   <?php if ($flash): ?><div class="flash-ok"><?= htmlspecialchars($flash) ?></div><?php endif; ?>
 
   <div class="adw-grid">

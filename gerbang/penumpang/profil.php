@@ -1,81 +1,8 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['passenger', 'penumpang']);
-
-$user     = &$_SESSION['user'];
-$nameVal  = $user['name'] ?? 'Andini Nur';
-$phoneVal = $user['phone'] ?? '081234567890';
-$emailVal = $user['email'] ?? ($user['identity'] ?? 'andini@email.com');
+$pg = require_login(['penumpang']);
+extract(proses_profil($pg));
 $roleText = 'Penumpang';
-$ratingSummary = $user['rating_summary'] ?? '★ 4,9 dari 12 perjalanan';
-$avatarPath = $user['avatar'] ?? '';
-
-$profileMsg = '';
-$profileErr = '';
-$passMsg    = '';
-$passErr    = '';
-$openPass   = false;
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-  $action = $_POST['action'] ?? 'update_profile';
-
-  if ($action === 'update_profile') {
-    $newName  = trim($_POST['name'] ?? '');
-    $newPhone = preg_replace('/[^0-9+\s-]/', '', $_POST['phone'] ?? '');
-
-    if ($newName === '') {
-      $profileErr = 'Nama lengkap wajib diisi.';
-    } elseif ($newPhone !== '' && !preg_match('/^[0-9+\s-]{8,18}$/', $newPhone)) {
-      $profileErr = 'Format no. HP tidak valid.';
-    } else {
-      if (!empty($_FILES['avatar']['name']) && ($_FILES['avatar']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
-        $ext = strtolower(pathinfo($_FILES['avatar']['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-          $profileErr = 'Foto harus berformat JPG, PNG, atau WEBP.';
-        } elseif (($_FILES['avatar']['size'] ?? 0) > 3 * 1024 * 1024) {
-          $profileErr = 'Ukuran foto maksimal 3 MB.';
-        } else {
-          // Simpan ke gerbang/unggahan/profil/ sesuai struktur BE
-          $dir = dirname(__DIR__) . '/unggahan/profil';
-          if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-          }
-          $fileName = 'u_' . ($user['id'] ?? 'curr') . '_' . time() . '.' . $ext;
-          if (@move_uploaded_file($_FILES['avatar']['tmp_name'], $dir . '/' . $fileName)) {
-            $avatarPath = 'unggahan/profil/' . $fileName;
-            $user['avatar'] = $avatarPath;
-          }
-        }
-      }
-
-      if ($profileErr === '') {
-        $user['name']  = $newName;
-        $user['phone'] = $newPhone;
-        $nameVal  = $newName;
-        $phoneVal = $newPhone;
-        $profileMsg = 'Perubahan profil berhasil disimpan.';
-      }
-    }
-  } elseif ($action === 'change_password') {
-    $openPass = true;
-    $currPass = $_POST['current_password'] ?? '';
-    $newPass  = $_POST['new_password'] ?? '';
-    $confPass = $_POST['confirm_password'] ?? '';
-
-    if ($currPass === '' || $newPass === '' || $confPass === '') {
-      $passErr = 'Semua kolom kata sandi wajib diisi.';
-    } elseif (strlen($newPass) < 8) {
-      $passErr = 'Kata sandi baru minimal 8 karakter.';
-    } elseif ($newPass !== $confPass) {
-      $passErr = 'Konfirmasi kata sandi tidak sama.';
-    } else {
-      // DEMO: ganti dengan verifikasi & update password di database
-      $user['password_hash'] = password_hash($newPass, PASSWORD_DEFAULT);
-      $passMsg = 'Kata sandi berhasil diperbarui.';
-      $openPass = false;
-    }
-  }
-}
 
 $parts = preg_split('/\s+/', trim($nameVal));
 $initials = strtoupper(substr($parts[0] ?? 'A', 0, 1) . substr($parts[1] ?? ($parts[0] ?? 'N'), 0, 1));

@@ -1,13 +1,21 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['driver', 'pengemudi']);
+$pg = require_login(['driver']);
+require_once dirname(__DIR__, 2) . '/logika/driver.php';
+require_once dirname(__DIR__, 2) . '/logika/dompet.php';
+$uid = (int)$pg['id_pengguna'];
 
-// DEMO: data statis
-$orders = [
-  ['name'=>'Andini N.','from'=>'Jl. Margomulyo Indah 1','to'=>'Tunjungan Plaza','dist'=>'2,1 km','bid'=>40000],
-  ['name'=>'Dwiq R.','from'=>'Pakuwon Mall','to'=>'Stasiun Gubeng','dist'=>'4,8 km','bid'=>25000],
-  ['name'=>'Safri H.','from'=>'Pasar Atom','to'=>'Ciputra World','dist'=>'3,2 km','bid'=>22000],
-];
+// Sedang menjalankan pesanan -> langsung ke layar perjalanan
+$aktif = pesananAktif($uid, 'driver');
+if ($aktif) { header('Location: ' . base_url('pengemudi/perjalanan.php?id_pesanan=' . (int)$aktif['id'])); exit; }
+
+$ket = ambilKetersediaanDriver($uid);
+$hari = date('Y-m-d');
+try {
+    $ringkas = ambilPendapatanDriver($pg, ['tanggal_mulai' => $hari, 'tanggal_selesai' => $hari])['ringkasan'];
+} catch (Throwable $e) {
+    $ringkas = ['jumlah_perjalanan' => 0, 'total_bersih_diketahui' => 0];
+}
 
 $active = 'beranda';
 render_top('Beranda Pengemudi', $active);
@@ -16,7 +24,7 @@ render_top('Beranda Pengemudi', $active);
   <aside class="panel">
     <div class="head-row">
       <h3 class="title">Pesanan di sekitar</h3>
-      <label class="switch"><input type="checkbox" id="online" checked><span></span><em id="onlineLbl">Online</em></label>
+      <label class="switch"><input type="checkbox" id="online" <?= $ket['status_online'] ? 'checked' : '' ?>><span></span><em id="onlineLbl"><?= $ket['status_online'] ? 'Online' : 'Offline' ?></em></label>
     </div>
 
     <div style="margin-bottom:12px;">
@@ -26,31 +34,15 @@ render_top('Beranda Pengemudi', $active);
     </div>
 
     <div class="stats">
-      <div class="card"><small>Pendapatan hari ini</small><b>Rp 185.000</b></div>
-      <div class="card"><small>Pesanan</small><b>7</b></div>
+      <div class="card"><small>Pendapatan hari ini</small><b><?= rp($ringkas['total_bersih_diketahui'] ?? 0) ?></b></div>
+      <div class="card"><small>Pesanan</small><b><?= (int)($ringkas['jumlah_perjalanan'] ?? 0) ?></b></div>
     </div>
 
-    <div id="orderList">
-    <?php foreach ($orders as $i => $r): ?>
-    <article class="card offer <?= $i===0?'hl':'' ?>">
-      <div class="offer-top">
-        <span class="avatar lg"><?= strtoupper(substr($r['name'],0,2)) ?></span>
-        <div class="who"><b><?= htmlspecialchars($r['name']) ?></b><small><?= $r['dist'] ?> dari kamu</small></div>
-        <div class="amt"><b><?= rp($r['bid']) ?></b><small class="tag">Tawaran</small></div>
-      </div>
-      <div class="trip">
-        <small><i class="dot a"></i><?= htmlspecialchars($r['from']) ?></small>
-        <small><i class="dot b"></i><?= htmlspecialchars($r['to']) ?></small>
-      </div>
-      <div class="btns three">
-        <button class="btn ghost" data-counter="2000">+2.000</button>
-        <button class="btn ghost" data-counter="5000">+5.000</button>
-        <a class="btn" href="<?= base_url('pengemudi/perjalanan.php') ?>" style="text-align:center;text-decoration:none;">Terima</a>
-      </div>
-    </article>
-    <?php endforeach; ?>
-    </div>
+    <p class="muted small" id="statusMsg"></p>
+    <div id="orderList"></div>
   </aside>
   <div id="map" data-mode="driver"></div>
 </main>
-<?php render_bottom('', $active); ?>
+<?php
+$cfg = js_config('SATSET_DRIVER', ['online' => (bool)$ket['status_online']]);
+render_bottom($cfg . '<script src="' . base_url('statis/skrip/driver.js') . '"></script>', $active); ?>

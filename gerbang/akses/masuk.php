@@ -1,32 +1,44 @@
 <?php
+ini_set('display_errors', '1');
+ini_set('display_startup_errors', '1');
+error_reporting(E_ALL);
+
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
 
-if (!empty($_SESSION['user'])) {
-    header('Location: ' . base_url('index.php')); exit;
+// Sudah login -> ke dashboard peran masing-masing. Sesi kedaluwarsa -> muat ulang halaman (token baru).
+if (isset($_SESSION['pengguna_id'])) {
+    header('Location: ' . base_url(penggunaDariSesi() ? 'index.php' : 'akses/masuk.php')); exit;
 }
 
+$labelPeran = ['penumpang' => 'penumpang', 'driver' => 'driver', 'admin' => 'pengelola'];
 $error = '';
-$role = 'passenger';
+$role  = 'penumpang';
+if (isset($_GET['sebagai'], $_GET['akun']) && isset($labelPeran[$_GET['sebagai']], $labelPeran[$_GET['akun']])) {
+    $role  = $_GET['sebagai'];
+    $error = 'Akun ini terdaftar sebagai ' . $labelPeran[$_GET['akun']] . '. Pilih tab yang sesuai lalu masuk lagi.';
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Mendukung role passenger, driver, maupun admin/pengelola
-    $postedRole = $_POST['role'] ?? 'passenger';
-    $role = in_array($postedRole, ['passenger', 'driver', 'admin'], true) ? $postedRole : 'passenger';
-    
-    $id   = trim($_POST['identity'] ?? '');
-    $user = find_user($id, $role);
-    if ($user && password_verify($_POST['password'] ?? '', $user['hash'])) {
-        session_regenerate_id(true);
-        $_SESSION['user'] = [
-            'id'       => $user['id'],
-            'role'     => $user['role'],
-            'name'     => $user['name'],
-            'identity' => $user['identity']
-        ];
-        // Arahkan ke gerbang/index.php agar otomatis dilempar ke folder peran masing-masing
-        header('Location: ' . base_url('index.php')); exit;
+    $postedRole = $_POST['role'] ?? 'penumpang';
+    $role  = isset($labelPeran[$postedRole]) ? $postedRole : 'penumpang';
+    $email = trim($_POST['identity'] ?? '');
+    try {
+        $hasil = loginPengguna(['email' => $email, 'password' => $_POST['password'] ?? '']);
+        if ($hasil === null) {
+            $error = 'Email atau kata sandi salah, atau akun tidak aktif.';
+        } elseif ($hasil['pengguna']['peran'] !== $role) {
+            $akun = $hasil['pengguna']['peran'];
+            hapusSesi();
+            header('Location: ' . base_url('akses/masuk.php?sebagai=' . $role . '&akun=' . $akun)); exit;
+        } else {
+            header('Location: ' . base_url('index.php')); exit;
+        }
+    } catch (InvalidArgumentException $e) {
+        $error = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log((string)$e);
+        $error = 'Terjadi kesalahan server. Periksa koneksi database dan berkas .env.';
     }
-    $labelRole = $role === 'driver' ? 'driver' : ($role === 'admin' ? 'pengelola' : 'penumpang');
-    $error = 'Email/no. HP atau kata sandi salah, atau akun belum terdaftar sebagai ' . $labelRole . '.';
 }
 auth_page_top('Masuk');
 ?>
@@ -35,15 +47,15 @@ auth_page_top('Masuk');
       <h2>Masuk ke akunmu</h2>
       <p class="muted">Lanjut pesan, atau mulai terima orderan.</p>
       <?php if (isset($_GET['registered'])): ?><p class="ok">Akun berhasil dibuat. Silakan masuk.</p><?php endif; ?>
-      <?php if (isset($_GET['reset'])): ?><p class="ok">Tautan reset kata sandi sudah dikirim.</p><?php endif; ?>
 
-      <div class="tabs">
-        <input type="radio" name="role" id="r1" value="passenger" <?= $role==='passenger'?'checked':'' ?>><label for="r1">Penumpang</label>
+      <div class="tabs three">
+        <input type="radio" name="role" id="r1" value="penumpang" <?= $role==='penumpang'?'checked':'' ?>><label for="r1">Penumpang</label>
         <input type="radio" name="role" id="r2" value="driver" <?= $role==='driver'?'checked':'' ?>><label for="r2">Driver</label>
+        <input type="radio" name="role" id="r3" value="admin" <?= $role==='admin'?'checked':'' ?>><label for="r3">Pengelola</label>
       </div>
 
-      <label class="field"><span>Email atau no. HP</span>
-        <input type="text" name="identity" placeholder="nama@email.com" required value="<?= htmlspecialchars($_POST['identity'] ?? '') ?>"></label>
+      <label class="field"><span>Email</span>
+        <input type="email" name="identity" placeholder="nama@email.com" required value="<?= htmlspecialchars($_POST['identity'] ?? '') ?>"></label>
       <label class="field"><span>Kata sandi</span>
         <input type="password" name="password" placeholder="••••••••" required></label>
 

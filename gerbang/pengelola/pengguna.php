@@ -1,51 +1,46 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['admin', 'pengelola']);
-
-if (empty($_SESSION['admin_users'])) {
-  $_SESSION['admin_users'] = [
-    ['id' => 1, 'name' => 'Budi Santoso',    'role' => 'Driver',    'email' => 'budi@satset.test', 'phone' => '081200000004', 'rating' => '★ 4,9', 'status' => 'Aktif', 'until' => '', 'reason' => ''],
-    ['id' => 2, 'name' => 'Siti Aminah',     'role' => 'Driver',    'email' => 'siti@satset.test', 'phone' => '081200000005', 'rating' => 'Baru',  'status' => 'Ditangguhkan s.d. 30-11', 'until' => '30-11-2026', 'reason' => ''],
-    ['id' => 3, 'name' => 'Dewi Lestari',    'role' => 'Penumpang', 'email' => 'dewi@satset.test', 'phone' => '081200000002', 'rating' => '★ 4,8', 'status' => 'Aktif', 'until' => '', 'reason' => ''],
-    ['id' => 4, 'name' => 'Raka Pratama',    'role' => 'Penumpang', 'email' => 'raka@satset.test', 'phone' => '081200000003', 'rating' => 'Baru',  'status' => 'Aktif', 'until' => '', 'reason' => ''],
-    ['id' => 5, 'name' => 'Joko Widodo P.',  'role' => 'Driver',    'email' => 'joko@email.com',   'phone' => '081377712345', 'rating' => '★ 2,1', 'status' => 'Nonaktif', 'until' => '', 'reason' => ''],
-  ];
-}
+$pg = require_login(['admin']);
+require_once dirname(__DIR__, 2) . '/logika/pengguna.php';
 
 $flash = '';
+$flashErr = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $act = $_POST['action'] ?? '';
   $uid = (int)($_POST['user_id'] ?? 0);
-
-  if ($act === 'suspend' && $uid > 0) {
-    $until  = trim($_POST['until'] ?? '04-12-2026');
-    $reason = trim($_POST['reason'] ?? '');
-    $shortDate = substr($until, 0, 5) ?: '04-12';
-    foreach ($_SESSION['admin_users'] as &$u) {
-      if ($u['id'] === $uid) {
-        $u['status'] = 'Ditangguhkan s.d. ' . $shortDate;
-        $u['until']  = $until;
-        $u['reason'] = $reason;
-        $flash = 'Akun ' . $u['name'] . ' berhasil ditangguhkan.';
-        break;
+  if ($uid > 0 && in_array($act, ['suspend', 'activate'], true)) {
+    try {
+      $target = ambilDetailPengguna($uid);
+      if ($target['peran'] === 'admin') {
+        $flashErr = 'Akun pengelola tidak dapat diubah dari sini.';
+      } else {
+        perbaruiPengguna($uid, ['status_akun' => $act === 'suspend' ? 'ditangguhkan' : 'aktif']);
+        $flash = 'Akun ' . $target['nama'] . ($act === 'suspend' ? ' berhasil ditangguhkan.' : ' kembali diaktifkan.');
       }
+    } catch (Throwable $e) {
+      error_log((string)$e);
+      $flashErr = 'Status akun tidak dapat diubah.';
     }
-    unset($u);
-  } elseif ($act === 'activate' && $uid > 0) {
-    foreach ($_SESSION['admin_users'] as &$u) {
-      if ($u['id'] === $uid) {
-        $u['status'] = 'Aktif';
-        $u['until']  = '';
-        $u['reason'] = '';
-        $flash = 'Akun ' . $u['name'] . ' kembali diaktifkan.';
-        break;
-      }
-    }
-    unset($u);
   }
 }
 
-$users = $_SESSION['admin_users'];
+$peranLabel  = ['penumpang' => 'Penumpang', 'driver' => 'Driver', 'admin' => 'Admin'];
+$statusLabel = ['aktif' => 'Aktif', 'ditangguhkan' => 'Ditangguhkan', 'nonaktif' => 'Nonaktif'];
+$users = [];
+foreach (ambilDaftarPengguna(100) as $u) {
+  if ($u['peran'] === 'admin') continue;
+  $users[] = [
+    'id'     => (int)$u['id_pengguna'],
+    'name'   => $u['nama'],
+    'role'   => $peranLabel[$u['peran']] ?? $u['peran'],
+    'email'  => $u['email'],
+    'phone'  => $u['nomor_hp'],
+    'rating' => '–',
+    'status' => $statusLabel[$u['status_akun']] ?? $u['status_akun'],
+    'until'  => '',
+    'reason' => '',
+  ];
+}
 $active = 'pengguna';
 render_top('Kelola Pengguna', $active);
 ?>
@@ -111,6 +106,9 @@ render_top('Kelola Pengguna', $active);
     </div>
   </div>
 
+  <?php if ($flashErr): ?>
+    <div class="flash-ok" style="background:#fee4e2;color:#b42318"><?= htmlspecialchars($flashErr) ?></div>
+  <?php endif; ?>
   <?php if ($flash): ?>
     <div class="flash-ok"><?= htmlspecialchars($flash) ?></div>
   <?php endif; ?>

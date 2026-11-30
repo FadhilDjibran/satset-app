@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   } else {
     $proofName = '';
     if (!empty($_FILES['proof']['name']) && ($_FILES['proof']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
-      $ext = strtolower(pathinfo($_FILES['proof']['name'], PATHINFO_EXTENSION));
+      $ext = upload_image_ext($_FILES['proof']['tmp_name']); // tipe dari isi file, bukan nama
       if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) {
         $error = 'Foto bukti harus berformat JPG atau PNG.';
       } elseif (($_FILES['proof']['size'] ?? 0) > 5 * 1024 * 1024) {
@@ -64,14 +64,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($error === '') {
       if ($proofName !== '') {
-        // Simpan ke gerbang/unggahan/bukti-laporan/ sesuai struktur BE
-        $uploadDir = dirname(__DIR__) . '/unggahan/bukti-laporan';
+        // Simpan ke gerbang/unggahan/laporan/ sesuai struktur BE
+        $uploadDir = dirname(__DIR__) . '/unggahan/laporan';
         if (!is_dir($uploadDir)) {
           @mkdir($uploadDir, 0775, true);
         }
-        $safeName = time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $proofName);
+        $safeName = bin2hex(random_bytes(16)) . '.' . $ext;
         if (@move_uploaded_file($_FILES['proof']['tmp_name'], $uploadDir . '/' . $safeName)) {
-          $proofName = 'unggahan/bukti-laporan/' . $safeName;
+          $proofName = 'unggahan/laporan/' . $safeName;
         }
       }
 

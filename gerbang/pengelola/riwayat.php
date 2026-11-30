@@ -1,16 +1,24 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['admin', 'pengelola']);
+$pg = require_login(['admin']);
 
-$allTrips = [
-  [46, '27-11 17:10', 'Raka Pratama',   '–',            'Galaxy Mall → Juanda', 50000, null, 'Mencari driver'],
-  [45, '27-11 16:48', 'Dewi Lestari',   'Budi Santoso', 'Rungkut → TP',         45000, 9000, 'Berjalan'],
-  [44, '27-11 15:20', 'Sari Wulandari', 'Siti Aminah',  'ITS → Gubeng',         32000, 6400, 'Selesai'],
-  [43, '27-11 13:02', 'Rizky Pratama',  'Rina Amelia',  'Rungkut → Waru',       35000, 7000, 'Selesai'],
-  [42, '27-11 11:45', 'Andini Nur',     '–',            'UPN → Pakuwon',        48000, null, 'Kedaluwarsa'],
-  [41, '27-11 09:30', 'Dewi Lestari',   'Dimas Hidayat','Kertajaya → UNAIR',    28000, null, 'Dibatalkan'],
-  [40, '26-11 20:05', 'Rizky Pratama',  'Rina Amelia',  'Gubeng → Darmo',       25000, 5000, 'Selesai'],
-];
+$labelStatus = ['mencari_driver' => 'Mencari driver', 'disepakati' => 'Berjalan', 'menuju_jemput' => 'Berjalan',
+                'penumpang_naik' => 'Berjalan', 'berjalan' => 'Berjalan', 'selesai' => 'Selesai',
+                'dibatalkan' => 'Dibatalkan', 'kedaluwarsa' => 'Kedaluwarsa'];
+$allTrips = [];
+$q = koneksiDatabase()->query(
+  "SELECT o.id_pesanan, o.dibuat_pada, pn.nama AS penumpang, dr.nama AS driver, o.jemput_alamat, o.tujuan_alamat,
+          COALESCE(o.harga_disepakati, o.harga_ajuan) AS harga, dp.nominal_komisi, o.status
+   FROM pesanan o
+   JOIN pengguna pn ON pn.id_pengguna = o.id_penumpang
+   LEFT JOIN pengguna dr ON dr.id_pengguna = o.id_driver
+   LEFT JOIN detail_pesanan dp ON dp.id_pesanan = o.id_pesanan
+   ORDER BY o.id_pesanan DESC LIMIT 300");
+foreach ($q->fetchAll() as $r) {
+  $allTrips[] = [(int)$r['id_pesanan'], date('d-m H:i', strtotime($r['dibuat_pada'])), $r['penumpang'], $r['driver'] ?? '–',
+                 ($r['jemput_alamat'] ?: 'Titik jemput') . ' → ' . ($r['tujuan_alamat'] ?: 'Tujuan'), (int)$r['harga'],
+                 $r['nominal_komisi'] !== null ? (int)$r['nominal_komisi'] : null, $labelStatus[$r['status']] ?? $r['status']];
+}
 
 // Fitur Unduh CSV langsung jalan
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {

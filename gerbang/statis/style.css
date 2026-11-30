@@ -141,3 +141,5 @@ a{color:var(--teal);text-decoration:none}
   .panel{padding-bottom:84px}
   .page{padding-bottom:90px}
 }
+
+.tabs.three{grid-template-columns:repeat(3,1fr)}
