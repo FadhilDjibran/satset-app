@@ -29,10 +29,24 @@ function cariTawaranTerbaru(int $idPesanan, int $idDriver): ?array
 
 function daftarRiwayatTawaran(int $idPesanan, ?int $idDriver): array
 {
+    // Kendaraan aktif, rating, dan jarak driver ke titik jemput untuk kartu tawaran (FR-12).
+    // Haversine sama dengan cariPesananSekitar; NULL jika driver belum mengirim posisi.
     $sql = 'SELECT ' . KOLOM_TAWARAN . ', u.nama, u.foto_url, u.status_akun,
         EXISTS (SELECT 1 FROM kendaraan k WHERE k.kunci_aktif = t.id_driver) AS kendaraan_aktif,
-        EXISTS (SELECT 1 FROM pesanan p WHERE p.kunci_driver_aktif = t.id_driver) AS driver_sibuk
-        FROM tawaran t JOIN pengguna u ON u.id_pengguna = t.id_driver WHERE t.id_pesanan = :pesanan';
+        EXISTS (SELECT 1 FROM pesanan p WHERE p.kunci_driver_aktif = t.id_driver) AS driver_sibuk,
+        ka.merek, ka.model, ka.warna, ka.plat_nomor,
+        (SELECT v.rata_rata FROM v_rating_pengguna v WHERE v.id_pengguna = t.id_driver) AS rata_rating,
+        IF(d.posisi_lat IS NULL OR d.posisi_lng IS NULL, NULL, 6371 * 2 * ASIN(SQRT(LEAST(1,
+            POW(SIN(RADIANS(ps.jemput_lat - d.posisi_lat) / 2), 2)
+            + COS(RADIANS(d.posisi_lat)) * COS(RADIANS(ps.jemput_lat))
+            * POW(SIN(RADIANS(ps.jemput_lng - d.posisi_lng) / 2), 2)
+        )))) AS jarak_ke_jemput_km
+        FROM tawaran t
+        JOIN pengguna u ON u.id_pengguna = t.id_driver
+        JOIN pesanan ps ON ps.id_pesanan = t.id_pesanan
+        JOIN driver d ON d.id_driver = t.id_driver
+        LEFT JOIN kendaraan ka ON ka.kunci_aktif = t.id_driver
+        WHERE t.id_pesanan = :pesanan';
     $parameter = ['pesanan' => $idPesanan];
     if ($idDriver !== null) {
         $sql .= ' AND t.id_driver = :driver';

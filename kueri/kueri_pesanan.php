@@ -47,6 +47,7 @@ function cariPesananSekitar(float $lat, float $lng, float $radiusKm, int $batas,
         SELECT p.id_pesanan, p.jemput_lat, p.jemput_lng, p.jemput_alamat, p.tujuan_lat, p.tujuan_lng,
                p.tujuan_alamat, p.harga_ajuan, p.catatan, p.status, p.batas_waktu, p.dibuat_pada,
                TIMESTAMPDIFF(SECOND, CURRENT_TIMESTAMP, p.batas_waktu) AS sisa_detik,
+               (SELECT v.rata_rata FROM v_rating_pengguna v WHERE v.id_pengguna = p.id_penumpang) AS rata_rating_penumpang,
                d.jarak_km, d.estimasi_menit, d.tarif_rekomendasi, d.harga_min, d.harga_maks,
                6371 * 2 * ASIN(SQRT(LEAST(1,
                    POW(SIN(RADIANS(p.jemput_lat - :lat_selisih) / 2), 2)

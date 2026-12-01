@@ -141,6 +141,8 @@ function ambilPesananSekitarDriver(int $idDriver, array $parameter = []): array
         $baris['jarak_km'] = (float) $baris['jarak_km'];
         $baris['jarak_ke_jemput_km'] = round((float) $baris['jarak_ke_jemput_km'], 2);
         $baris['sisa_detik'] = (int) $baris['sisa_detik'];
+        // BR-31: null berarti penumpang belum punya rating, frontend menampilkan "Baru".
+        $baris['rata_rating_penumpang'] = $baris['rata_rating_penumpang'] === null ? null : (float) $baris['rata_rating_penumpang'];
     }
     unset($baris);
     if ($idPesanan === null) {

@@ -195,11 +195,21 @@ function pantauTawaran(int $idPengguna, string $peran, int $idPesanan): array
             $bolehMerespons = $pesanan['status'] === 'mencari_driver' && $penumpang['status_akun'] === 'aktif'
                 && $baris['status_akun'] === 'aktif' && !$baris['driver_sibuk'];
             $pasangan[$id] ??= [
-                'driver' => ['id_driver' => $id, 'nama' => $baris['nama'], 'foto_url' => $baris['foto_url']],
+                'driver' => [
+                    'id_driver' => $id, 'nama' => $baris['nama'], 'foto_url' => $baris['foto_url'],
+                    // BR-31: null berarti driver belum punya rating, frontend menampilkan "Baru".
+                    'rata_rating' => $baris['rata_rating'] === null ? null : (float) $baris['rata_rating'],
+                    'jarak_km' => $baris['jarak_ke_jemput_km'] === null ? null : round((float) $baris['jarak_ke_jemput_km'], 2),
+                    'kendaraan' => $baris['plat_nomor'] === null ? null : [
+                        'merek' => $baris['merek'], 'model' => $baris['model'],
+                        'warna' => $baris['warna'], 'plat_nomor' => $baris['plat_nomor'],
+                    ],
+                ],
                 'riwayat' => [],
             ];
             $kendaraanAktif = (bool) $baris['kendaraan_aktif'];
-            unset($baris['kendaraan_aktif'], $baris['nama'], $baris['foto_url'], $baris['status_akun'], $baris['driver_sibuk']);
+            unset($baris['kendaraan_aktif'], $baris['nama'], $baris['foto_url'], $baris['status_akun'], $baris['driver_sibuk'],
+                $baris['merek'], $baris['model'], $baris['warna'], $baris['plat_nomor'], $baris['rata_rating'], $baris['jarak_ke_jemput_km']);
             $baris = sajikanTawaran($baris);
             $pasangan[$id]['riwayat'][] = $baris;
             $pasangan[$id]['tawaran_terbaru'] = $baris;
