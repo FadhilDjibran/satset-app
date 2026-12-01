@@ -165,10 +165,17 @@ render_top('Perjalanan Aktif', $active);
 </main>
 
 <?php
-$cfg = js_config('SATSET_TRIP', [
-    'peran' => 'driver', 'id' => $id, 'status' => $status, 'mapId' => 'tripLeafletMap',
-    'jemput' => [(float)$trip['jemput_lat'], (float)$trip['jemput_lng']],
-    'tujuan' => [(float)$trip['tujuan_lat'], (float)$trip['tujuan_lng']],
-    'rute' => $det['rute_geojson'] ?? null,
+$cfg = js_config('SATSET_PERJALANAN', [
+    'id'     => $id,
+    'mapId'  => 'tripLeafletMap',
+    'peran'  => 'driver',
+    'status' => $status,
+    'jemput' => (isset($trip['jemput_lat'], $trip['jemput_lng']))
+        ? [(float)$trip['jemput_lat'], (float)$trip['jemput_lng']]
+        : null,
+    'tujuan' => (isset($trip['tujuan_lat'], $trip['tujuan_lng']))
+        ? [(float)$trip['tujuan_lat'], (float)$trip['tujuan_lng']]
+        : null,
+    'rute'   => $det['rute_geojson'] ?? ($trip['rute_geojson'] ?? null),
 ]);
-render_bottom($cfg . '<script src="' . base_url('statis/skrip/posisi.js') . '"></script>', 'perjalanan');
+render_bottom($cfg . '<script src="' . base_url('statis/skrip/perjalanan.js') . '"></script>', $active);

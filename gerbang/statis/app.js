@@ -1,6 +1,7 @@
 /* Peta dasar Leaflet. Titik, rute, dan marker ditambahkan oleh skrip tiap halaman (statis/skrip/*.js). */
 (function () {
   window.satsetPin = function (c) {
+    if (!window.L) return null;
     return L.divIcon({ className: '', iconSize: [18, 18], html: '<span class="mk" style="background:' + c + '"></span>' });
   };
   var el = document.getElementById('map');
