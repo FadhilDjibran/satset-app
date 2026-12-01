@@ -3,11 +3,11 @@ require_once dirname(__DIR__, 2) . '/includes/layout.php';
 require_login(['driver', 'pengemudi']);
 
 $faq = [
-  ['Cara menerima dan menawar pesanan', 'Aktifkan status Online di Beranda, pilih pesanan di sekitar atau gunakan Mode Searah, lalu tekan Terima atau ajukan tawaran balik.'],
-  ['Potongan komisi dan saldo dompet', 'Setiap perjalanan selesai akan memotong komisi 20% otomatis dari saldo dompetmu. Pastikan saldo mencukupi sebelum menerima pesanan.'],
-  ['Syarat kelengkapan kendaraan', 'Lengkapi merek, model, plat nomor, warna, dan foto kendaraan di menu Kendaraan agar akunmu dapat menerima orderan.'],
-  ['Rating penumpang dan keamanan', 'Setelah menekan Selesaikan Perjalanan, kamu dapat memberi rating 1–5 bintang untuk penumpang atau mengirim laporan jika terjadi kendala.'],
-  ['Cara melapor masalah', 'Tekan tombol "+ Buat Laporan" di sebelah kanan, pilih nomor pesanan dan kategori masalah, lalu kirim laporan untuk ditinjau tim kami.'],
+  ['Cara memesan dan menawar harga', 'Pilih titik jemput dan tujuan di peta, atur harga dalam rentang wajar, lalu tekan Cari Driver. Tawar-menawar maksimal 3 ronde.'],
+  ['Membatalkan pesanan', 'Buka menu Tawaran, lalu tolak semua tawaran atau tekan tombol batal sebelum driver tiba.'],
+  ['Pembayaran hanya tunai', 'Saat ini SATSET hanya mendukung pembayaran tunai secara langsung kepada pengemudi setelah perjalanan selesai. Pastikan menyiapkan uang tunai sesuai harga yang disepakati.'],
+  ['Rating dan keamanan', 'Setelah perjalanan selesai, kamu bisa memberi rating 1–5 bintang untuk driver atau menggunakan fitur Laporkan jika ada kendala.'],
+  ['Cara melapor masalah', 'Tekan tombol "+ Buat Laporan", pilih nomor pesanan dan kategori masalah, lalu kirim laporan untuk ditinjau tim kami.'],
 ];
 
 if (empty($_SESSION['driver_reports'])) {

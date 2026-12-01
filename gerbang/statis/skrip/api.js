@@ -53,7 +53,8 @@
         var data = null;
         try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
         if (!res.ok) {
-          var err = new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
+          var msg = (data && (data.pesan || data.message || data.error)) || ('HTTP ' + res.status);
+          var err = new Error(msg);
           err.status = res.status;
           err.data = data;
           throw err;

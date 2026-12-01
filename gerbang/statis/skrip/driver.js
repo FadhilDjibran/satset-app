@@ -8,7 +8,7 @@
   if (!sw || !lbl || !list || !msg) return;
 
   var online = !!cfg.online, stopLoop = null, busy = false;
-  var pair = {}, probed = {}, hidden = {}, orders = [], counter = {};
+  var pair = {}, probed = {}, hidden = {}, orders = [], counter = {}, rincianCache = {};
   var layer = map ? L.layerGroup().addTo(map) : null, me = null, lastPos = 0, manual = null;
 
   var pin = function (c) {
@@ -16,6 +16,30 @@
       ? window.satsetPin(c)
       : L.divIcon({ className: '', iconSize: [18, 18], html: '<span class="mk" style="background:' + c + '"></span>' });
   };
+
+  function ambilRincian(harga) {
+    var h = Number(harga) || 0;
+    if (!h || rincianCache[h]) return Promise.resolve(rincianCache[h] || null);
+    return S.api('rincian-pendapatan.php?harga=' + encodeURIComponent(h))
+      .then(function (d) {
+        if (d) rincianCache[h] = d;
+        return d;
+      })
+      .catch(function () { return null; });
+  }
+
+  function hitungRincianLokal(harga, o) {
+    var h = Number(harga) || 0;
+    var cached = rincianCache[h];
+    if (cached) {
+      var k = Number(cached.komisi != null ? cached.komisi : (cached.potongan_komisi != null ? cached.potongan_komisi : 0));
+      var b = Number(cached.pendapatan_bersih != null ? cached.pendapatan_bersih : (cached.bersih != null ? cached.bersih : (h - k)));
+      return { harga: h, komisi: k, bersih: b };
+    }
+    var persen = Number((o && o.persen_komisi) || cfg.persen_komisi || 10);
+    var komisi = Math.round(h * persen / 100);
+    return { harga: h, komisi: komisi, bersih: Math.max(0, h - komisi) };
+  }
 
   function posisi() {
     return new Promise(function (ok, no) {
@@ -85,11 +109,27 @@
     var harga = t ? t.harga : o.harga_ajuan;
     var tag = !t ? 'Harga penumpang' : (t.pengaju === 'driver' ? 'Tawaranmu' : 'Tawar balik penumpang');
     var sisa = Math.max(0, Number(o.sisa_detik) || 0);
+
+    // Rating penumpang ("Baru" jika belum ada rating)
+    var pnp = o.penumpang || {};
+    var namaPnp = pnp.nama || o.nama_penumpang || ('Penumpang #' + o.id_pesanan);
+    var ratingRaw = Number(pnp.rata_rating != null ? pnp.rata_rating : (o.rata_rating_penumpang != null ? o.rata_rating_penumpang : o.rata_rating));
+    var ratingBadge = ratingRaw > 0 ? ('★ ' + ratingRaw.toFixed(1).replace(/\.0$/, '')) : 'Baru';
+
+    // Rincian pendapatan bersih
+    var rincian = hitungRincianLokal(harga, o);
+
     var h = '<article class="card offer' + (i === 0 ? ' hl' : '') + '" data-id="' + o.id_pesanan + '">' +
-      '<div class="offer-top"><span class="avatar lg">#' + o.id_pesanan + '</span>' +
-      '<div class="who"><b>Pesanan #' + o.id_pesanan + '</b><small>' + o.jarak_ke_jemput_km + ' km dari kamu · ' + o.jarak_km + ' km · ± ' + o.estimasi_menit + ' mnt</small></div>' +
+      '<div class="offer-top"><span class="avatar lg">' + S.esc(namaPnp.slice(0, 2).toUpperCase()) + '</span>' +
+      '<div class="who"><b>' + S.esc(namaPnp) + ' · <span style="color:#0f766e;font-weight:700">' + ratingBadge + '</span></b>' +
+      '<small>' + o.jarak_ke_jemput_km + ' km dari kamu · ' + o.jarak_km + ' km · ± ' + o.estimasi_menit + ' mnt</small></div>' +
       '<div class="amt"><b>' + S.rupiah(harga) + '</b><small class="tag">' + tag + '</small></div></div>' +
       '<div class="trip"><small><i class="dot a"></i>' + S.esc(nama(o)) + '</small><small><i class="dot b"></i>' + S.esc(nama2(o)) + '</small></div>' +
+      '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+        '<span>Tarif: <b>' + S.rupiah(rincian.harga) + '</b></span>' +
+        '<span>Komisi: <b style="color:#b91c1c">−' + S.rupiah(rincian.komisi) + '</b></span>' +
+        '<span>Bersih diterima: <b style="color:#0f766e">' + S.rupiah(rincian.bersih) + '</b></span>' +
+      '</div>' +
       '<small class="muted">Sisa waktu ' + Math.floor(sisa / 60) + ':' + ('0' + (sisa % 60)).slice(-2) + ' · rentang ' + S.rupiah(o.harga_min) + ' – ' + S.rupiah(o.harga_maks) + '</small>';
     if (!pr) {
       var d2 = Number(o.harga_ajuan) + 2000, d5 = Number(o.harga_ajuan) + 5000;
@@ -141,10 +181,15 @@
       orders = Array.isArray(rows) ? rows : [];
       return Promise.all(orders.map(function (o) {
         var id = o.id_pesanan;
+        var hargaAktif = (pair[id] && pair[id].tawaran_terbaru) ? pair[id].tawaran_terbaru.harga : o.harga_ajuan;
+        ambilRincian(hargaAktif);
         if (probed[id] && !pair[id]) return null;
         return S.api('pantau-tawaran.php?id_pesanan=' + id).then(function (d) {
           probed[id] = true;
           pair[id] = (d.pasangan || [])[0] || null;
+          if (pair[id] && pair[id].tawaran_terbaru) {
+            ambilRincian(pair[id].tawaran_terbaru.harga);
+          }
         }).catch(function (e) { if (e && e.status === 404) probed[id] = true; });
       }));
     }).then(render).catch(function (e) {

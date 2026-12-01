@@ -35,6 +35,14 @@ foreach ($db->query(
                      'dest' => $r['tujuan_alamat'] ?: 'Tujuan', 'price' => (int)$r['harga'], 'status' => $labelStatus[$r['status']] ?? $r['status']];
 }
 
+// Ambil parameter sistem saat ini dari tabel pengaturan (fallback aman jika belum ada)
+$cfgRows = [];
+try {
+  foreach ($db->query("SELECT kunci, nilai FROM pengaturan")->fetchAll() as $row) {
+    $cfgRows[$row['kunci']] = $row['nilai'];
+  }
+} catch (Throwable $e) {}
+
 $active = 'dasbor';
 render_top('Dasbor Pengelola', $active);
 ?>
@@ -50,7 +58,7 @@ render_top('Dasbor Pengelola', $active);
   .kpi-lbl { font-size: 0.8rem; color: #64748B; margin-bottom: 8px; }
   .kpi-val { font-size: 1.75rem; font-weight: 800; color: #064E47; line-height: 1.1; }
   .kpi-val.danger { color: #C2410C; }
-  .dash-bottom { display: grid; grid-template-columns: 330px 1fr; gap: 20px; align-items: start; }
+  .dash-bottom { display: grid; grid-template-columns: 330px 1fr; gap: 20px; align-items: start; margin-bottom: 24px; }
   .status-box { background: #FFFFFF; border: 1px solid #E2ECEA; border-radius: 14px; padding: 20px; }
   .status-box h4 { margin: 0 0 16px; font-size: 0.95rem; font-weight: 800; color: #064E47; }
   .st-row { display: grid; grid-template-columns: 105px 1fr 24px; align-items: center; gap: 10px; margin-bottom: 13px; font-size: 0.8rem; }
@@ -69,9 +77,21 @@ render_top('Dasbor Pengelola', $active);
   .pill-wait { background: #FEF3C7; color: #B45309; }
   .pill-run  { background: #CCFBF1; color: #0F766E; }
   .pill-done { background: #DCFCE7; color: #15803D; }
+  .cfg-card { background: #FFFFFF; border: 1px solid #E2ECEA; border-radius: 14px; padding: 22px 24px; }
+  .cfg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .cfg-head h4 { margin: 0; font-size: 1rem; font-weight: 800; color: #064E47; }
+  .cfg-head p { margin: 2px 0 0; font-size: 0.82rem; color: #64748B; }
+  .cfg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .cfg-field label { display: block; font-size: 0.78rem; font-weight: 700; color: #0F172A; margin-bottom: 5px; }
+  .cfg-field input { width: 100%; padding: 9px 12px; border: 1px solid #CBD5E1; border-radius: 9px; font-size: 0.85rem; color: #0F172A; box-sizing: border-box; }
+  .cfg-field input:focus { outline: none; border-color: #00A896; }
+  .cfg-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 16px; }
+  .btn-cfg-save { background: #00A896; color: #FFFFFF; border: none; border-radius: 10px; padding: 10px 18px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+  .btn-cfg-save:hover { background: #008F80; }
   @media (max-width: 960px) {
     .kpi-grid { grid-template-columns: repeat(2, 1fr); }
     .dash-bottom { grid-template-columns: 1fr; }
+    .cfg-grid { grid-template-columns: 1fr; }
   }
 </style>
 
@@ -79,7 +99,7 @@ render_top('Dasbor Pengelola', $active);
   <div class="adm-head">
     <div>
       <h2 class="adm-title">Dasbor</h2>
-      <p class="adm-sub">Ringkasan SATSET hari ini, 27 November 2026.</p>
+      <p class="adm-sub">Ringkasan SATSET hari ini, <?= date('d F Y') ?>.</p>
     </div>
     <span class="db-pill"><i class="db-dot"></i> Basis data terhubung</span>
   </div>
@@ -148,5 +168,102 @@ render_top('Dasbor Pengelola', $active);
       </div>
     </section>
   </div>
+
+  <section class="cfg-card" id="pengaturanSistem">
+    <div class="cfg-head">
+      <div>
+        <h4>Kelola Parameter Sistem</h4>
+        <p>Atur komisi aplikasi, tarif dasar, radius pencarian, dan batas waktu negosiasi.</p>
+      </div>
+    </div>
+
+    <form id="formPengaturanSistem" onsubmit="return false">
+      <div class="cfg-grid">
+        <div class="cfg-field">
+          <label for="cfgKomisi">Persentase Komisi (%)</label>
+          <input type="number" id="cfgKomisi" name="persen_komisi" min="0" max="50" step="0.5" value="<?= htmlspecialchars($cfgRows['persen_komisi'] ?? '10') ?>">
+        </div>
+        <div class="cfg-field">
+          <label for="cfgTarifKm">Tarif Rekomendasi per Km (Rp)</label>
+          <input type="number" id="cfgTarifKm" name="tarif_per_km" min="1000" step="500" value="<?= htmlspecialchars($cfgRows['tarif_per_km'] ?? '3000') ?>">
+        </div>
+        <div class="cfg-field">
+          <label for="cfgTarifMin">Tarif Minimum Pesanan (Rp)</label>
+          <input type="number" id="cfgTarifMin" name="tarif_minimum" min="1000" step="500" value="<?= htmlspecialchars($cfgRows['tarif_minimum'] ?? '5000') ?>">
+        </div>
+        <div class="cfg-field">
+          <label for="cfgRadiusCari">Radius Pencarian Driver (m)</label>
+          <input type="number" id="cfgRadiusCari" name="radius_pencarian_m" min="500" step="100" value="<?= htmlspecialchars($cfgRows['radius_pencarian_m'] ?? '3000') ?>">
+        </div>
+        <div class="cfg-field">
+          <label for="cfgTimer">Durasi Timer Negosiasi (detik)</label>
+          <input type="number" id="cfgTimer" name="durasi_timer_detik" min="30" step="10" value="<?= htmlspecialchars($cfgRows['durasi_timer_detik'] ?? '120') ?>">
+        </div>
+        <div class="cfg-field">
+          <label for="cfgRadiusPulang">Radius Tiba Mode Searah (m)</label>
+          <input type="number" id="cfgRadiusPulang" name="radius_tiba_pulang_m" min="50" step="50" value="<?= htmlspecialchars($cfgRows['radius_tiba_pulang_m'] ?? '300') ?>">
+        </div>
+      </div>
+
+      <div class="cfg-actions">
+        <span id="cfgMsg" style="font-size:0.82rem;color:#64748B"></span>
+        <button type="submit" class="btn-cfg-save" id="btnSaveCfg">Simpan Parameter</button>
+      </div>
+    </form>
+  </section>
 </main>
+
+<script>
+(function(){
+  var form = document.getElementById('formPengaturanSistem');
+  var btn = document.getElementById('btnSaveCfg');
+  var msg = document.getElementById('cfgMsg');
+  var S = window.Satset;
+  if (!form || !S) return;
+
+  // Sinkronkan nilai terbaru dari xhr/pengaturan.php saat halaman dimuat
+  S.api('pengaturan.php').then(function(data){
+    if (!data || typeof data !== 'object') return;
+    var items = Array.isArray(data) ? data : (data.pengaturan || Object.keys(data).map(function(k){ return { kunci: k, nilai: data[k] }; }));
+    items.forEach(function(it){
+      if (!it || !it.kunci) return;
+      var el = form.querySelector('[name="' + it.kunci + '"]');
+      if (el && it.nilai != null) el.value = it.nilai;
+    });
+  }).catch(function(){});
+
+  form.addEventListener('submit', function(){
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan…';
+    if (msg) msg.textContent = '';
+
+    var payload = {};
+    form.querySelectorAll('input[name]').forEach(function(inp){
+      payload[inp.name] = Number(inp.value);
+    });
+
+    S.api('pengaturan.php', { method: 'PUT', body: payload })
+      .then(function(){
+        S.toast('Parameter sistem berhasil diperbarui.', true);
+        if (msg) {
+          msg.style.color = '#0F766E';
+          msg.textContent = 'Tersimpan.';
+        }
+      })
+      .catch(function(err){
+        var errMsg = (err && err.message) ? err.message : 'Gagal menyimpan parameter.';
+        S.toast(errMsg);
+        if (msg) {
+          msg.style.color = '#B91C1C';
+          msg.textContent = errMsg;
+        }
+      })
+      .then(function(){
+        btn.disabled = false;
+        btn.textContent = 'Simpan Parameter';
+      });
+  });
+})();
+</script>
 <?php render_bottom('', $active); ?>

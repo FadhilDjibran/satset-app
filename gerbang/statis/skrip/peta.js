@@ -4,6 +4,7 @@
   if (!map || !form || !window.Satset) return;
   var S = window.Satset;
   var inJ = form.querySelector('[name=pickup]'), inT = form.querySelector('[name=dest]');
+  var inCatatan = document.getElementById('catatan'), catatanErr = document.getElementById('catatanErr');
   var price = document.getElementById('price'), priceLbl = document.getElementById('priceLabel');
   var hint = document.getElementById('hint'), btn = document.getElementById('submitBtn');
   var distLbl = document.getElementById('distLabel'), durLbl = document.getElementById('durLabel');
@@ -13,6 +14,28 @@
       ? window.satsetPin(c)
       : L.divIcon({ className: '', iconSize: [18, 18], html: '<span class="mk" style="background:' + c + '"></span>' });
   };
+
+  function mengandungKontak(teks) {
+    if (!teks) return false;
+    var bersih = teks.replace(/[\s\-().]/g, '');
+    if (/(?:\+?62|0)8\d{7,11}/.test(bersih)) return true;
+    if (/\d{9,}/.test(bersih)) return true;
+    if (/\b(?:wa|whatsapp|telp|telepon|hp|no\s*hp|nomor|hubungi|call|line|telegram|tele|ig|instagram)\b/i.test(teks)) return true;
+    if (/(?:^|\s)@[a-z0-9._]{3,}/i.test(teks)) return true;
+    return false;
+  }
+
+  function validasiCatatan() {
+    if (!inCatatan) return true;
+    var tidakValid = mengandungKontak(inCatatan.value);
+    if (catatanErr) catatanErr.style.display = tidakValid ? 'block' : 'none';
+    inCatatan.style.borderColor = tidakValid ? '#b91c1c' : '';
+    return !tidakValid;
+  }
+
+  if (inCatatan) {
+    inCatatan.addEventListener('input', validasiCatatan);
+  }
 
   var st = { A: null, B: null, aktif: 'A', est: null, layer: null, seq: 0, geoSeq: { A: 0, B: 0 }, lastText: { A: '', B: '' } };
   var mk = {
@@ -157,11 +180,18 @@
 
   function kirimPesanan() {
     if (!st.est || !st.A || !st.B) return;
+    if (!validasiCatatan()) {
+      S.toast('Catatan tidak boleh berisi nomor HP atau informasi kontak.');
+      if (inCatatan) inCatatan.focus();
+      return;
+    }
     lock('Mencari driver…');
+    var catatanVal = inCatatan ? inCatatan.value.trim().slice(0, 200) : '';
     var body = {
       jemput_lat: st.A[0], jemput_lng: st.A[1], jemput_alamat: inJ.value.trim().slice(0, 255) || null,
       tujuan_lat: st.B[0], tujuan_lng: st.B[1], tujuan_alamat: inT.value.trim().slice(0, 255) || null,
-      harga_ajuan: parseInt(price.value, 10)
+      harga_ajuan: parseInt(price.value, 10),
+      catatan: catatanVal || null
     };
     S.api('buat-pesanan.php', { method: 'POST', body: body })
       .then(function (d) { location.href = S.base + '/penumpang/tawaran.php?id_pesanan=' + d.id_pesanan; })
@@ -170,6 +200,11 @@
 
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
+    if (!validasiCatatan()) {
+      S.toast('Catatan tidak boleh berisi nomor HP atau informasi kontak.');
+      if (inCatatan) inCatatan.focus();
+      return;
+    }
     if (st.est && st.A && st.B) {
       kirimPesanan();
       return;
