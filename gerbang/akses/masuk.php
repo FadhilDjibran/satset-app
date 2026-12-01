@@ -47,6 +47,7 @@ auth_page_top('Masuk');
       <h2>Masuk ke akunmu</h2>
       <p class="muted">Lanjut pesan, atau mulai terima orderan.</p>
       <?php if (isset($_GET['registered'])): ?><p class="ok">Akun berhasil dibuat. Silakan masuk.</p><?php endif; ?>
+      <?php if (isset($_GET['reset'])): ?><p class="ok">Kata sandi berhasil diubah. Silakan masuk dengan kata sandi baru.</p><?php endif; ?>
 
       <div class="tabs three">
         <input type="radio" name="role" id="r1" value="penumpang" <?= $role==='penumpang'?'checked':'' ?>><label for="r1">Penumpang</label>

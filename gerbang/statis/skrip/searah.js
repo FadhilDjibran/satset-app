@@ -36,7 +36,7 @@
   var tampilkanSemua = false;
   var destLL = (Array.isArray(cfg.tujuan) && cfg.tujuan.length === 2) ? [Number(cfg.tujuan[0]), Number(cfg.tujuan[1])] : null;
   var curLL = (Array.isArray(cfg.posisi) && cfg.posisi.length === 2) ? [Number(cfg.posisi[0]), Number(cfg.posisi[1])] : [-7.2892, 112.7344];
-  var busy = false, stopPoll = null;
+  var busy = false, stopPoll = null, lastKirim = 0;
   var orders = [], pair = {}, probed = {}, hidden = {}, counter = {}, rincianCache = {};
   var layer = map ? L.layerGroup().addTo(map) : null;
   var mkDest = null, mkMe = null, lineHome = null;
@@ -169,6 +169,7 @@
   }
 
   function kirimPosisi() {
+    lastKirim = Date.now();
     if (!navigator.geolocation) return Promise.resolve();
     return new Promise(function (ok) {
       navigator.geolocation.getCurrentPosition(function (p) {
@@ -176,6 +177,15 @@
         if (map && mkMe) mkMe.setLatLng(curLL);
         gambarGarisPulang();
         S.api('kirim-posisi.php', { method: 'PUT', body: { posisi_lat: curLL[0], posisi_lng: curLL[1] } })
+          .then(function (d) {
+            // BR-17: backend mematikan Mode Searah otomatis saat driver tiba di titik pulang
+            if (d && d.mode_searah_dimatikan) {
+              aktif = false;
+              if (stopPoll) stopPoll();
+              S.toast('Kamu sudah tiba di titik pulang. Mode Searah dimatikan otomatis.', true);
+              setTimeout(function () { window.location.href = S.base + '/pengemudi/beranda.php'; }, 1800);
+            }
+          })
           .catch(function () {})
           .then(ok);
       }, ok, { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 });
@@ -279,6 +289,10 @@
     if (!aktif) {
       render();
       return Promise.resolve();
+    }
+    // Perbarui posisi berkala agar backend bisa mematikan Mode Searah saat driver tiba (BR-17)
+    if (Date.now() - lastKirim > 20000) {
+      return kirimPosisi().then(function () { return aktif ? tick() : null; });
     }
     var url = (cfg.ajax_url || (S.base + '/pengemudi/searah.php?ajax=pesanan'))
       + '&semua=' + (tampilkanSemua ? '1' : '0')

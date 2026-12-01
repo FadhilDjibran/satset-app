@@ -47,3 +47,9 @@ function ubahPosisiDriver(int $id, float $lat, float $lng): void
         SET posisi_lat = :lat, posisi_lng = :lng, posisi_diperbarui = CURRENT_TIMESTAMP WHERE id_driver = :id')
         ->execute(['id' => $id, 'lat' => $lat, 'lng' => $lng]);
 }
+
+function matikanModeSearah(int $id): void
+{
+    koneksiDatabase()->prepare('UPDATE driver SET mode_searah_aktif = 0, mode_searah_sejak = NULL WHERE id_driver = :id')
+        ->execute(['id' => $id]);
+}

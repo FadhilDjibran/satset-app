@@ -5,6 +5,7 @@ require_once __DIR__ . '/../kueri/kueri_kendaraan.php';
 require_once __DIR__ . '/../kueri/kueri_pesanan.php';
 require_once __DIR__ . '/dompet.php';
 require_once __DIR__ . '/peta.php';
+require_once __DIR__ . '/searah.php';
 
 const BATAS_USIA_POSISI_DRIVER_DETIK = 120;
 
@@ -66,7 +67,8 @@ function perbaruiPosisiDriver(int $idDriver, array $input): array
     return dalamTransaksiDriver(static function () use ($idDriver, $lat, $lng): array {
         wajibKetersediaanDriverAktif($idDriver, true);
         ubahPosisiDriver($idDriver, $lat, $lng);
-        return ambilKetersediaanDriver($idDriver);
+        $searahDimatikan = matikanSearahJikaTiba($idDriver, $lat, $lng);
+        return ambilKetersediaanDriver($idDriver) + ['mode_searah_dimatikan' => $searahDimatikan];
     });
 }
 

@@ -4,10 +4,11 @@
  * Modul : Admin
  * Peran : Admin
  * FR    : FR-31, FR-32
- * BR    : BR-04
+ * BR    : BR-04, BR-29
  */
 
 require_once __DIR__ . '/../kueri/kueri_pengguna.php';
+require_once __DIR__ . '/laporan.php';
 require_once __DIR__ . '/../rangka/unggahan.php';
 require_once __DIR__ . '/driver.php';
 require_once __DIR__ . '/kendaraan.php';
@@ -85,6 +86,22 @@ function nonaktifkanPengguna(int $id): void
     if (!hapusPengguna($id)) {
         throw new PenggunaTidakDitemukan('Pengguna tidak ditemukan.');
     }
+}
+
+/**
+ * Tangguhkan akun dari Kelola Pengguna dan catat sebagai sanksi beserta alasan dan masa berlaku (BR-29).
+ * $berlakuSampai berformat Y-m-d (akhir hari itu).
+ */
+function tangguhkanPengguna(int $id, int $idAdmin, string $berlakuSampai, string $alasan): array
+{
+    $target = ambilDetailPengguna($id);
+    if ($target['peran'] === 'admin') {
+        throw new InvalidArgumentException('Akun pengelola tidak dapat ditangguhkan.');
+    }
+    dalamTransaksiDatabase(static function () use ($id, $idAdmin, $berlakuSampai, $alasan): void {
+        beriSanksiPengguna($id, $idAdmin, 'penangguhan_sementara', $alasan, $berlakuSampai, null);
+    });
+    return ambilDetailPengguna($id);
 }
 
 /** Data daftar untuk view HTML; ambil satu ekstra untuk mengetahui halaman berikutnya. */

@@ -1,6 +1,6 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['driver', 'pengemudi']);
+$pg = require_login(['driver', 'pengemudi']);
 
 $faq = [
   ['Cara memesan dan menawar harga', 'Pilih titik jemput dan tujuan di peta, atur harga dalam rentang wajar, lalu tekan Cari Driver. Tawar-menawar maksimal 3 ronde.'],
@@ -10,37 +10,44 @@ $faq = [
   ['Cara melapor masalah', 'Tekan tombol "+ Buat Laporan", pilih nomor pesanan dan kategori masalah, lalu kirim laporan untuk ditinjau tim kami.'],
 ];
 
-if (empty($_SESSION['driver_reports'])) {
-  $_SESSION['driver_reports'] = [
-    ['order' => '#18', 'category' => 'Sengketa tarif', 'date' => '26-11-2026', 'status' => 'Ditinjau', 'note' => ''],
-    ['order' => '#12', 'category' => 'Tidak membayar', 'date' => '20-11-2026', 'status' => 'Selesai', 'note' => ''],
-    ['order' => '#5',  'category' => 'Pembatalan', 'date' => '11-11-2026', 'status' => 'Baru', 'note' => ''],
-  ];
-}
+$kategoriLabel = [
+  'tidak_membayar'                        => 'Tidak membayar',
+  'menunggu_terlalu_lama'                 => 'Menunggu terlalu lama',
+  'perilaku_tidak_sopan'                  => 'Perilaku tidak sopan',
+  'order_bermasalah'                      => 'Order bermasalah',
+  'sengketa_tarif'                        => 'Sengketa tarif',
+  'pembatalan'                            => 'Pembatalan',
+  'penumpang_atau_driver_tidak_ditemukan' => 'Tidak ditemukan',
+  'lainnya'                               => 'Lainnya',
+];
+$statusLabel = ['baru' => 'Baru', 'ditinjau' => 'Ditinjau', 'selesai' => 'Selesai', 'ditolak' => 'Ditolak'];
 
-$reportError = '';
-$reportSuccess = false;
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'create_report') {
-  $orderCode = trim($_POST['order_code'] ?? '');
-  $category  = trim($_POST['category'] ?? '');
-  $note      = trim($_POST['note'] ?? '');
-
-  if ($orderCode === '' || $category === '') {
-    $reportError = 'Nomor pesanan dan kategori wajib diisi.';
-  } else {
-    if ($orderCode[0] !== '#') $orderCode = '#' . $orderCode;
-    array_unshift($_SESSION['driver_reports'], [
-      'order'    => $orderCode,
-      'category' => $category,
-      'date'     => date('d-m-Y'),
-      'status'   => 'Baru',
-      'note'     => $note,
-    ]);
-    $reportSuccess = true;
+// Laporan milik pengguna ini, langsung dari tabel laporan (FR-29, BR-28)
+$reports = [];
+try {
+  $db = koneksiDatabase();
+  $stRep = $db->prepare(
+    "SELECT id_pesanan, kategori, status, dibuat_pada
+     FROM laporan
+     WHERE id_pelapor = ?
+     ORDER BY dibuat_pada DESC, id_laporan DESC
+     LIMIT 50"
+  );
+  $stRep->execute([(int)$pg['id_pengguna']]);
+  foreach ($stRep->fetchAll() as $r) {
+    $reports[] = [
+      'order'    => '#' . (int)$r['id_pesanan'],
+      'category' => $kategoriLabel[$r['kategori']] ?? $r['kategori'],
+      'date'     => date('d-m-Y', strtotime($r['dibuat_pada'])),
+      'status'   => $statusLabel[$r['status']] ?? ucfirst($r['status']),
+    ];
   }
+} catch (Throwable $e) {
+  error_log((string)$e);
 }
 
-$reports = $_SESSION['driver_reports'];
+// Laporan dibuat di laporan.php, lalu redirect ke sini dengan ?reported=1
+$reportSuccess = (($_GET['reported'] ?? '') === '1');
 $active = 'bantuan';
 render_top('Bantuan Pengemudi', $active);
 ?>
@@ -59,16 +66,8 @@ render_top('Bantuan Pengemudi', $active);
   .faq-item.open .faq-panel { display: block; }
   .reports-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
   .reports-head .section-sub { margin-bottom: 0; }
-  .btn-add-report { background: #00A896; color: #FFFFFF; border: none; border-radius: 10px; padding: 10px 16px; font-size: 0.85rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 168, 150, 0.22); white-space: nowrap; }
+  .btn-add-report { background: #00A896; color: #FFFFFF; border: none; border-radius: 10px; padding: 10px 16px; font-size: 0.85rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 168, 150, 0.22); white-space: nowrap;  text-decoration: none; display: inline-block; }
   .btn-add-report:hover { background: #008F80; }
-  .report-form-box { display: none; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
-  .report-form-box.open { display: block; }
-  .report-form-grid { display: grid; grid-template-columns: 140px 1fr; gap: 12px; margin-bottom: 12px; }
-  .report-field label { display: block; font-size: 0.78rem; font-weight: 700; color: #0F172A; margin-bottom: 5px; }
-  .report-field input, .report-field select, .report-field textarea { width: 100%; padding: 9px 12px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 0.84rem; color: #0F172A; box-sizing: border-box; background: #FFFFFF; }
-  .report-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-  .btn-cancel-report { background: #F1F5F9; color: #475569; border: none; border-radius: 8px; padding: 8px 14px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
-  .btn-save-report { background: #064E47; color: #FFFFFF; border: none; border-radius: 8px; padding: 8px 16px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
   .report-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03); }
   .report-scroll { width: 100%; overflow-x: auto; }
   .report-table { width: 100%; border-collapse: collapse; min-width: 540px; font-size: 0.85rem; }
@@ -81,8 +80,7 @@ render_top('Bantuan Pengemudi', $active);
   .rep-ditolak { background: #FEE2E2; color: #B91C1C; }
   .rep-baru { background: #FEF3C7; color: #B45309; }
   .rep-alert-ok { font-size: 0.8rem; color: #15803D; font-weight: 600; margin-bottom: 10px; }
-  .rep-alert-err { font-size: 0.8rem; color: #DC2626; font-weight: 600; margin-bottom: 10px; }
-  @media (max-width: 920px) { .help-grid { grid-template-columns: 1fr; } .report-form-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 920px) { .help-grid { grid-template-columns: 1fr; } }
 </style>
 
 <main class="help-wrap">
@@ -110,39 +108,10 @@ render_top('Bantuan Pengemudi', $active);
           <h3 class="section-title">Laporan Saya</h3>
           <p class="section-sub">Pantau status laporan yang kamu kirim.</p>
         </div>
-        <button type="button" class="btn-add-report" id="btnToggleReport">+ Buat Laporan</button>
+        <a class="btn-add-report" href="<?= base_url('pengemudi/laporan.php') ?>">+ Buat Laporan</a>
       </div>
 
       <?php if ($reportSuccess): ?><div class="rep-alert-ok">Laporan berhasil dikirim dan tercatat dengan status Baru.</div><?php endif; ?>
-      <?php if ($reportError): ?><div class="rep-alert-err"><?= htmlspecialchars($reportError) ?></div><?php endif; ?>
-
-      <form method="post" class="report-form-box <?= $reportError ? 'open' : '' ?>" id="reportFormBox">
-        <input type="hidden" name="action" value="create_report">
-        <div class="report-form-grid">
-          <div class="report-field">
-            <label for="orderCode">Pesanan</label>
-            <input type="text" id="orderCode" name="order_code" placeholder="#22" required value="<?= htmlspecialchars($_POST['order_code'] ?? '') ?>">
-          </div>
-          <div class="report-field">
-            <label for="reportCategory">Kategori</label>
-            <select id="reportCategory" name="category" required>
-              <option value="Tidak membayar">Tidak membayar</option>
-              <option value="Sengketa tarif">Sengketa tarif</option>
-              <option value="Perilaku tidak sopan">Perilaku tidak sopan</option>
-              <option value="Pembatalan">Pembatalan</option>
-              <option value="Lainnya">Lainnya</option>
-            </select>
-          </div>
-        </div>
-        <div class="report-field">
-          <label for="reportNote">Keterangan (opsional)</label>
-          <textarea id="reportNote" name="note" rows="2" placeholder="Ceritakan kendala yang dialami..."><?= htmlspecialchars($_POST['note'] ?? '') ?></textarea>
-        </div>
-        <div class="report-form-actions">
-          <button type="button" class="btn-cancel-report" id="btnCancelReport">Batal</button>
-          <button type="submit" class="btn-save-report">Kirim Laporan</button>
-        </div>
-      </form>
 
       <div class="report-card">
         <div class="report-scroll">
@@ -156,6 +125,9 @@ render_top('Bantuan Pengemudi', $active);
               </tr>
             </thead>
             <tbody>
+              <?php if (!$reports): ?>
+              <tr><td colspan="4" style="text-align:center;color:#64748B">Belum ada laporan.</td></tr>
+              <?php endif; ?>
               <?php foreach ($reports as $rep):
                 $st = $rep['status'];
                 $stClass = match ($st) {
@@ -200,10 +172,6 @@ render_top('Bantuan Pengemudi', $active);
       }
     });
   });
-
-  var toggleBtn = document.getElementById('btnToggleReport'), cancelBtn = document.getElementById('btnCancelReport'), formBox = document.getElementById('reportFormBox');
-  if (toggleBtn && formBox) toggleBtn.addEventListener('click', function(){ formBox.classList.toggle('open'); });
-  if (cancelBtn && formBox) cancelBtn.addEventListener('click', function(){ formBox.classList.remove('open'); });
 })();
 </script>
 <?php render_bottom('', $active); ?>
