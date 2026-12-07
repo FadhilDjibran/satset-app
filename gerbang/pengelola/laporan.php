@@ -1,19 +1,30 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
 require_login(['admin', 'pengelola']);
+require_once dirname(__DIR__, 2) . '/logika/laporan.php';
 
-if (empty($_SESSION['admin_reports'])) {
-  $_SESSION['admin_reports'] = [
-    ['id' => 12, 'date' => '27-11-2026', 'reporter' => 'Dewi Lestari (P)', 'reported' => 'Budi Santoso (D)',  'order' => '#45', 'category' => 'Menunggu terlalu lama', 'status' => 'Baru'],
-    ['id' => 11, 'date' => '26-11-2026', 'reporter' => 'Rina Amelia (D)',  'reported' => 'Rizky Pratama (P)', 'order' => '#40', 'category' => 'Tidak membayar',        'status' => 'Baru'],
-    ['id' => 10, 'date' => '26-11-2026', 'reporter' => 'Sari Wulandari (P)','reported'=> 'Siti Aminah (D)',   'order' => '#38', 'category' => 'Perilaku tidak sopan',  'status' => 'Baru'],
-    ['id' => 9,  'date' => '24-11-2026', 'reporter' => 'Budi Santoso (D)', 'reported' => 'Raka Pratama (P)',  'order' => '#31', 'category' => 'Sengketa tarif',        'status' => 'Ditinjau'],
-    ['id' => 8,  'date' => '20-11-2026', 'reporter' => 'Dewi Lestari (P)', 'reported' => 'Dimas Hidayat (D)', 'order' => '#22', 'category' => 'Pembatalan',            'status' => 'Selesai'],
-  ];
+$peranSingkat = ['penumpang' => 'P', 'driver' => 'D', 'admin' => 'A'];
+$reports = [];
+$jumlah = array_fill_keys(array_keys(LABEL_STATUS_LAPORAN), 0);
+$loadErr = '';
+try {
+  foreach (ambilDaftarLaporanAdmin(null, 200) as $r) {
+    $reports[] = [
+      'id'       => (int)$r['id_laporan'],
+      'date'     => date('d-m-Y', strtotime($r['dibuat_pada'])),
+      'reporter' => $r['nama_pelapor'] . ' (' . ($peranSingkat[$r['peran_pelapor']] ?? '?') . ')',
+      'reported' => $r['nama_terlapor'] . ' (' . ($peranSingkat[$r['peran_terlapor']] ?? '?') . ')',
+      'order'    => '#' . (int)$r['id_pesanan'],
+      'category' => LABEL_KATEGORI_LAPORAN[$r['kategori']] ?? $r['kategori'],
+      'status'   => LABEL_STATUS_LAPORAN[$r['status']] ?? $r['status'],
+    ];
+  }
+  $jumlah = ambilJumlahLaporanPerStatus();
+} catch (Throwable $e) {
+  error_log((string)$e);
+  $loadErr = 'Daftar laporan belum dapat dimuat.';
 }
-
-$reports = $_SESSION['admin_reports'];
-$newCount = count(array_filter($reports, fn($r) => $r['status'] === 'Baru'));
+$newCount = $jumlah['baru'];
 
 $active = 'laporan';
 render_top('Laporan Masuk', $active);
@@ -56,6 +67,10 @@ render_top('Laporan Masuk', $active);
     </div>
   </div>
 
+  <?php if ($loadErr): ?>
+    <p style="color:#B91C1C;font-weight:600;font-size:0.84rem"><?= htmlspecialchars($loadErr) ?></p>
+  <?php endif; ?>
+
   <div class="rep-in-card">
     <div class="rep-in-scroll">
       <table class="rep-in-tbl" id="repInTable">
@@ -72,6 +87,9 @@ render_top('Laporan Masuk', $active);
           </tr>
         </thead>
         <tbody>
+          <?php if (!$reports): ?>
+            <tr><td colspan="8" style="text-align:center;color:#64748B">Belum ada laporan masuk.</td></tr>
+          <?php endif; ?>
           <?php foreach ($reports as $r):
             $st = $r['status'];
             $sCls = match ($st) {

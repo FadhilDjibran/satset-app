@@ -186,7 +186,7 @@
       return;
     }
     lock('Mencari driver…');
-    var catatanVal = inCatatan ? inCatatan.value.trim().slice(0, 200) : '';
+    var catatanVal = inCatatan ? inCatatan.value.trim().slice(0, 150) : '';
     var body = {
       jemput_lat: st.A[0], jemput_lng: st.A[1], jemput_alamat: inJ.value.trim().slice(0, 255) || null,
       tujuan_lat: st.B[0], tujuan_lng: st.B[1], tujuan_alamat: inT.value.trim().slice(0, 255) || null,

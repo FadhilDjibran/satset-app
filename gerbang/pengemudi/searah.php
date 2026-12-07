@@ -22,7 +22,8 @@ try {
         $pengaturan[$r['kunci']] = $r['nilai'];
     }
 } catch (Throwable $e) {}
-$radiusCariKm = max(0.5, ((float)($pengaturan['radius_pencarian_m'] ?? 3000)) / 1000.0);
+// radius_pesanan_km sudah dalam km (seeder: 5)
+$radiusCariKm = max(0.5, (float)($pengaturan['radius_pesanan_km'] ?? 5));
 $persenKomisi = (float)($pengaturan['persen_komisi'] ?? 10);
 
 // Endpoint internal JSON untuk mengambil daftar pesanan searah dari DB asli

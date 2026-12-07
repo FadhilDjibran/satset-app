@@ -1,58 +1,70 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['admin', 'pengelola']);
+$pg = require_login(['admin', 'pengelola']);
+require_once dirname(__DIR__, 2) . '/logika/laporan.php';
 
-$reportId = (int)($_GET['id'] ?? 12);
+$reportId = (int)($_GET['id'] ?? 0);
+$msg = '';
+$err = '';
+$statusMulai = null;
 
-// DEMO: detail laporan #12 sesuai gambar
-$detail = $_SESSION['report_detail_' .$reportId] ?? [
-  'id'             => $reportId,
-  'category'       => 'Menunggu terlalu lama',
-  'status'         => 'Ditinjau',
-  'reporter_name'  => 'Dewi Lestari',
-  'reporter_role'  => 'Penumpang',
-  'reported_name'  => 'Budi Santoso',
-  'reported_role'  => 'Driver',
-  'prev_reports'   => 2,
-  'order_code'     => '#45',
-  'route'          => 'Rungkut Madya → Tunjungan Plaza',
-  'price'          => 45000,
-  'order_time'     => '27-11-2026 16:48',
-  'description'    => 'Driver datang 25 menit setelah kesepakatan tanpa kabar. Posisi di peta tidak bergerak selama 15 menit.',
-  'sanction'       => 'Penangguhan sementara',
-  'valid_until'    => '04-12-2026',
-  'decision_note'  => 'Keterlambatan berulang tanpa pemberitahuan.',
-];
-
-$msg = '';$err = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {$newStatus = $_POST['status'] ?? $detail['status'];
-  $sanction  =$_POST['sanction'] ?? 'Tidak ada sanksi';
-  $until     = trim($_POST['valid_until'] ?? '');
-  $reason    = trim($_POST['decision_note'] ?? '');
-
-  if ($reason === '') {$err = 'Alasan keputusan wajib diisi.';
-  } else {
-    $detail['status']        =$newStatus;
-    $detail['sanction']      =$sanction;
-    $detail['valid_until']   =$until;
-    $detail['decision_note'] =$reason;
-    $_SESSION['report_detail_' . $reportId] =$detail;
-
-    if (!empty($_SESSION['admin_reports'])) {
-      foreach ($_SESSION['admin_reports'] as &$r) {
-        if ((int)$r['id'] ===$reportId) {
-          $r['status'] =$newStatus;
-          break;
-        }
-      }
-      unset($r);
-    }
+// Simpan keputusan: status, sanksi ke tabel sanksi (BR-28, BR-29), alasan
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $reportId > 0) {
+  try {
+    putuskanLaporan($reportId, (int)$pg['id_pengguna'], [
+      'status'         => $_POST['status'] ?? '',
+      'sanksi'         => $_POST['sanction'] ?? 'tidak_ada',
+      'berlaku_sampai' => trim($_POST['valid_until'] ?? ''),
+      'alasan'         => $_POST['decision_note'] ?? '',
+    ]);
     $msg = 'Keputusan laporan #' . $reportId . ' berhasil disimpan.';
+  } catch (InvalidArgumentException | KonflikLaporan $e) {
+    $err = $e->getMessage();
+  } catch (LaporanTidakDitemukan $e) {
+    $err = $e->getMessage();
+  } catch (Throwable $e) {
+    error_log((string)$e);
+    $err = 'Keputusan belum dapat disimpan.';
   }
 }
 
-$repInit = strtoupper(substr($detail['reporter_name'], 0, 1)) . strtoupper(substr(strstr($detail['reporter_name'], ' ') ?: ' L', 1, 1));$tgtInit = strtoupper(substr($detail['reported_name'], 0, 1)) . strtoupper(substr(strstr($detail['reported_name'], ' ') ?: ' S', 1, 1));
+try {
+  $lap = ambilDetailLaporanAdmin($reportId);
+} catch (Throwable $e) {
+  header('Location: ' . base_url('pengelola/laporan.php')); exit;
+}
+
+$peranLabel = ['penumpang' => 'Penumpang', 'driver' => 'Driver', 'admin' => 'Admin'];
+$sanksiLabel = [
+  'peringatan'            => 'Peringatan tertulis',
+  'penangguhan_sementara' => 'Penangguhan sementara',
+  'penonaktifan'          => 'Nonaktifkan akun',
+];
+$final = in_array($lap['status'], ['selesai', 'ditolak'], true);
+$harga = $lap['harga_disepakati'] ?? $lap['harga_ajuan'];
+$detail = [
+  'id'            => (int)$lap['id_laporan'],
+  'category'      => LABEL_KATEGORI_LAPORAN[$lap['kategori']] ?? $lap['kategori'],
+  'status'        => LABEL_STATUS_LAPORAN[$lap['status']] ?? $lap['status'],
+  'status_key'    => $lap['status'],
+  'reporter_name' => $lap['nama_pelapor'],
+  'reporter_role' => $peranLabel[$lap['peran_pelapor']] ?? $lap['peran_pelapor'],
+  'reported_name' => $lap['nama_terlapor'],
+  'reported_role' => $peranLabel[$lap['peran_terlapor']] ?? $lap['peran_terlapor'],
+  'prev_reports'  => (int)$lap['laporan_sebelumnya'],
+  'order_code'    => '#' . (int)$lap['id_pesanan'],
+  'route'         => ($lap['jemput_alamat'] ?: 'Titik jemput') . ' → ' . ($lap['tujuan_alamat'] ?: 'Tujuan'),
+  'price'         => (int)$harga,
+  'order_time'    => date('d-m-Y H:i', strtotime($lap['waktu_pesanan'])),
+  'description'   => $lap['deskripsi'],
+  'foto'          => $lap['foto_bukti_url'],
+  'sanction'      => $lap['jenis_sanksi'] ? ($sanksiLabel[$lap['jenis_sanksi']] ?? $lap['jenis_sanksi']) : 'Tidak ada sanksi',
+  'valid_until'   => $lap['sanksi_berakhir'] ? date('d-m-Y', strtotime($lap['sanksi_berakhir'])) : '',
+  'decision_note' => (string)$lap['catatan_admin'],
+];
+
+$repInit = strtoupper(substr($detail['reporter_name'], 0, 1)) . strtoupper(substr(strstr($detail['reporter_name'], ' ') ?: ' L', 1, 1));
+$tgtInit = strtoupper(substr($detail['reported_name'], 0, 1)) . strtoupper(substr(strstr($detail['reported_name'], ' ') ?: ' S', 1, 1));
 
 $active = 'laporan';
 render_top('Tinjau Laporan #' . $reportId,$active);
@@ -139,10 +151,13 @@ render_top('Tinjau Laporan #' . $reportId,$active);
         <p class="ev-desc"><?= htmlspecialchars($detail['description']) ?></p>
 
         <div class="ev-sec-lbl">Foto bukti</div>
-        <div class="ev-photos">
-          <div class="ev-photo-slot"></div>
-          <div class="ev-photo-slot"></div>
-        </div>
+        <?php if ($detail['foto']): ?>
+          <a href="<?= htmlspecialchars(base_url($detail['foto'])) ?>" target="_blank" rel="noopener">
+            <img src="<?= htmlspecialchars(base_url($detail['foto'])) ?>" alt="Foto bukti laporan" style="max-width:100%;max-height:260px;border-radius:12px;display:block;">
+          </a>
+        <?php else: ?>
+          <p class="ev-desc" style="color:#64748B">Pelapor tidak melampirkan foto bukti.</p>
+        <?php endif; ?>
       </div>
     </div>
 
@@ -151,30 +166,59 @@ render_top('Tinjau Laporan #' . $reportId,$active);
       <?php if ($msg): ?><div class="alert-ok"><?= htmlspecialchars($msg) ?></div><?php endif; ?>
       <?php if ($err): ?><div class="alert-err"><?= htmlspecialchars($err) ?></div><?php endif; ?>
 
-      <span class="dec-lbl">Ubah status</span>
-      <div class="st-pills">
-        <?php foreach (['Baru', 'Ditinjau', 'Selesai', 'Ditolak'] as $idx =>$stOpt): ?>
-          <input type="radio" name="status" id="dst_<?= $idx ?>" class="st-radio" value="<?= $stOpt ?>" <?= $detail['status'] ===$stOpt ? 'checked' : '' ?>>
-          <label for="dst_<?= $idx ?>" class="st-chip"><?= $stOpt ?></label>
-        <?php endforeach; ?>
-      </div>
+      <?php if ($final): ?>
+        <span class="dec-lbl">Status</span>
+        <p class="ev-desc" style="margin-bottom:12px"><?= htmlspecialchars($detail['status']) ?> — laporan sudah final dan tidak dapat diubah.</p>
+        <span class="dec-lbl">Sanksi untuk terlapor</span>
+        <p class="ev-desc" style="margin-bottom:12px"><?= htmlspecialchars($detail['sanction']) ?><?= $detail['valid_until'] !== '' ? ' (sampai ' . htmlspecialchars($detail['valid_until']) . ')' : '' ?></p>
+        <span class="dec-lbl">Alasan</span>
+        <p class="ev-desc"><?= htmlspecialchars($detail['decision_note']) ?></p>
+      <?php else: ?>
+        <span class="dec-lbl">Ubah status</span>
+        <div class="st-pills">
+          <?php foreach (['ditinjau' => 'Ditinjau', 'selesai' => 'Selesai', 'ditolak' => 'Ditolak'] as $val => $lbl):
+            $dipilih = ($_POST['status'] ?? ($detail['status_key'] === 'baru' ? 'ditinjau' : $detail['status_key'])) === $val; ?>
+            <input type="radio" name="status" id="dst_<?= $val ?>" class="st-radio" value="<?= $val ?>" <?= $dipilih ? 'checked' : '' ?>>
+            <label for="dst_<?= $val ?>" class="st-chip"><?= $lbl ?></label>
+          <?php endforeach; ?>
+        </div>
 
-      <label for="sanctionSel" class="dec-lbl">Sanksi untuk terlapor</label>
-      <select id="sanctionSel" name="sanction" class="dec-select">
-        <?php foreach (['Tidak ada sanksi', 'Peringatan tertulis', 'Penangguhan sementara', 'Nonaktifkan akun'] as $sOpt): ?>
-          <option value="<?= $sOpt ?>" <?= $detail['sanction'] === $sOpt ? 'selected' : '' ?>><?= $sOpt ?></option>
-        <?php endforeach; ?>
-      </select>
+        <label for="sanctionSel" class="dec-lbl">Sanksi untuk terlapor</label>
+        <select id="sanctionSel" name="sanction" class="dec-select">
+          <?php foreach (['tidak_ada' => 'Tidak ada sanksi', 'peringatan' => 'Peringatan tertulis', 'penangguhan_sementara' => 'Penangguhan sementara', 'penonaktifan' => 'Nonaktifkan akun'] as $val => $lbl): ?>
+            <option value="<?= $val ?>" <?= ($_POST['sanction'] ?? 'tidak_ada') === $val ? 'selected' : '' ?>><?= $lbl ?></option>
+          <?php endforeach; ?>
+        </select>
 
-      <label for="validUntil" class="dec-lbl">Berlaku sampai</label>
-      <input type="text" id="validUntil" name="valid_until" class="dec-input" value="<?= htmlspecialchars($detail['valid_until']) ?>">
+        <div id="validUntilWrap" style="display:none">
+          <label for="validUntil" class="dec-lbl">Berlaku sampai</label>
+          <input type="date" id="validUntil" name="valid_until" class="dec-input" value="<?= htmlspecialchars($_POST['valid_until'] ?? '') ?>">
+        </div>
 
-      <label for="decReason" class="dec-lbl">Alasan (wajib)</label>
-      <textarea id="decReason" name="decision_note" class="dec-textarea" required><?= htmlspecialchars($detail['decision_note']) ?></textarea>
+        <label for="decReason" class="dec-lbl">Alasan (wajib, minimal 10 karakter jika ada sanksi)</label>
+        <textarea id="decReason" name="decision_note" class="dec-textarea" required><?= htmlspecialchars($_POST['decision_note'] ?? $detail['decision_note']) ?></textarea>
 
-      <button type="submit" class="btn-save-dec">Simpan Keputusan</button>
-      <p class="dec-hint">Sanksi hanya dapat diberikan setelah status Ditinjau.</p>
+        <button type="submit" class="btn-save-dec">Simpan Keputusan</button>
+        <p class="dec-hint">Sanksi hanya dapat diberikan setelah status Ditinjau, dan dijatuhkan saat laporan diselesaikan.</p>
+      <?php endif; ?>
     </form>
   </div>
 </main>
+<script>
+(function(){
+  var sel = document.getElementById('sanctionSel');
+  var wrap = document.getElementById('validUntilWrap');
+  var inp = document.getElementById('validUntil');
+  if (!sel || !wrap) return;
+  var besok = new Date(Date.now() + 86400000);
+  inp.min = besok.getFullYear() + '-' + String(besok.getMonth() + 1).padStart(2, '0') + '-' + String(besok.getDate()).padStart(2, '0');
+  function sync() {
+    var tampil = sel.value === 'penangguhan_sementara';
+    wrap.style.display = tampil ? 'block' : 'none';
+    inp.required = tampil;
+  }
+  sel.addEventListener('change', sync);
+  sync();
+})();
+</script>
 <?php render_bottom('', $active); ?>

@@ -188,12 +188,12 @@ render_top('Dasbor Pengelola', $active);
           <input type="number" id="cfgTarifKm" name="tarif_per_km" min="1000" step="500" value="<?= htmlspecialchars($cfgRows['tarif_per_km'] ?? '3000') ?>">
         </div>
         <div class="cfg-field">
-          <label for="cfgTarifMin">Tarif Minimum Pesanan (Rp)</label>
-          <input type="number" id="cfgTarifMin" name="tarif_minimum" min="1000" step="500" value="<?= htmlspecialchars($cfgRows['tarif_minimum'] ?? '5000') ?>">
+          <label for="cfgTarifDasar">Tarif Dasar Perjalanan (Rp)</label>
+          <input type="number" id="cfgTarifDasar" name="tarif_dasar" min="0" step="500" value="<?= htmlspecialchars($cfgRows['tarif_dasar'] ?? '10000') ?>">
         </div>
         <div class="cfg-field">
-          <label for="cfgRadiusCari">Radius Pencarian Driver (m)</label>
-          <input type="number" id="cfgRadiusCari" name="radius_pencarian_m" min="500" step="100" value="<?= htmlspecialchars($cfgRows['radius_pencarian_m'] ?? '3000') ?>">
+          <label for="cfgRadiusPesanan">Radius Pesanan Sekitar Driver (km)</label>
+          <input type="number" id="cfgRadiusPesanan" name="radius_pesanan_km" min="0.5" step="0.5" value="<?= htmlspecialchars($cfgRows['radius_pesanan_km'] ?? '5') ?>">
         </div>
         <div class="cfg-field">
           <label for="cfgTimer">Durasi Timer Negosiasi (detik)</label>
@@ -238,12 +238,19 @@ render_top('Dasbor Pengelola', $active);
     btn.textContent = 'Menyimpan…';
     if (msg) msg.textContent = '';
 
-    var payload = {};
+    // Backend mengubah satu kunci per request: PUT pengaturan.php?kunci=<kunci> dengan body { nilai }
+    var requests = [];
     form.querySelectorAll('input[name]').forEach(function(inp){
-      payload[inp.name] = Number(inp.value);
+      requests.push(function(){
+        return S.api('pengaturan.php?kunci=' + encodeURIComponent(inp.name), { method: 'PUT', body: { nilai: Number(inp.value) } })
+          .catch(function(err){
+            err.message = inp.name + ': ' + ((err && err.message) || 'gagal disimpan');
+            throw err;
+          });
+      });
     });
 
-    S.api('pengaturan.php', { method: 'PUT', body: payload })
+    requests.reduce(function(chain, fn){ return chain.then(fn); }, Promise.resolve())
       .then(function(){
         S.toast('Parameter sistem berhasil diperbarui.', true);
         if (msg) {

@@ -65,7 +65,12 @@
           map.setView(ll, 14);
         }
       }
-      return S.api('kirim-posisi.php', { method: 'PUT', body: { posisi_lat: c.latitude, posisi_lng: c.longitude } });
+      return S.api('kirim-posisi.php', { method: 'PUT', body: { posisi_lat: c.latitude, posisi_lng: c.longitude } })
+        .then(function (d) {
+          // BR-17: Mode Searah dimatikan otomatis oleh backend saat driver tiba di titik pulang
+          if (d && d.mode_searah_dimatikan) S.toast('Kamu sudah tiba di titik pulang. Mode Searah dimatikan otomatis.', true);
+          return d;
+        });
     });
   }
 

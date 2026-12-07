@@ -13,10 +13,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $target = ambilDetailPengguna($uid);
       if ($target['peran'] === 'admin') {
         $flashErr = 'Akun pengelola tidak dapat diubah dari sini.';
+      } elseif ($act === 'suspend') {
+        // Dicatat di tabel sanksi: alasan + masa berlaku (BR-29)
+        tangguhkanPengguna($uid, (int)$pg['id_pengguna'], trim($_POST['until'] ?? ''), trim($_POST['reason'] ?? ''));
+        $flash = 'Akun ' . $target['nama'] . ' berhasil ditangguhkan.';
       } else {
-        perbaruiPengguna($uid, ['status_akun' => $act === 'suspend' ? 'ditangguhkan' : 'aktif']);
-        $flash = 'Akun ' . $target['nama'] . ($act === 'suspend' ? ' berhasil ditangguhkan.' : ' kembali diaktifkan.');
+        perbaruiPengguna($uid, ['status_akun' => 'aktif']);
+        $flash = 'Akun ' . $target['nama'] . ' kembali diaktifkan.';
       }
+    } catch (InvalidArgumentException $e) {
+      $flashErr = $e->getMessage();
     } catch (Throwable $e) {
       error_log((string)$e);
       $flashErr = 'Status akun tidak dapat diubah.';
@@ -26,19 +32,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $peranLabel  = ['penumpang' => 'Penumpang', 'driver' => 'Driver', 'admin' => 'Admin'];
 $statusLabel = ['aktif' => 'Aktif', 'ditangguhkan' => 'Ditangguhkan', 'nonaktif' => 'Nonaktif'];
+// Penangguhan yang masa berlakunya sudah habis dipulihkan otomatis sebelum daftar ditampilkan
+try { pulihkanPenangguhanKedaluwarsa(); } catch (Throwable $e) { error_log((string)$e); }
+$daftar = array_values(array_filter(ambilDaftarPengguna(100), fn($u) => $u['peran'] !== 'admin'));
+$ids = [];
+foreach ($daftar as $u) {
+  if ($u['status_akun'] === 'ditangguhkan') $ids[] = (int)$u['id_pengguna'];
+}
+$susp = daftarPenangguhanBerlaku($ids);
 $users = [];
-foreach (ambilDaftarPengguna(100) as $u) {
-  if ($u['peran'] === 'admin') continue;
+foreach ($daftar as $u) {
+  $id = (int)$u['id_pengguna'];
+  $status = $statusLabel[$u['status_akun']] ?? $u['status_akun'];
+  $until = '';
+  $reason = '';
+  if ($u['status_akun'] === 'ditangguhkan' && isset($susp[$id])) {
+    $until  = date('d-m-Y', strtotime($susp[$id]['waktu_berakhir']));
+    $reason = $susp[$id]['alasan'];
+    $status .= ' s.d. ' . $until;
+  }
   $users[] = [
-    'id'     => (int)$u['id_pengguna'],
+    'id'     => $id,
     'name'   => $u['nama'],
     'role'   => $peranLabel[$u['peran']] ?? $u['peran'],
     'email'  => $u['email'],
     'phone'  => $u['nomor_hp'],
     'rating' => '–',
-    'status' => $statusLabel[$u['status_akun']] ?? $u['status_akun'],
-    'until'  => '',
-    'reason' => '',
+    'status' => $status,
+    'until'  => $until,
+    'reason' => $reason,
   ];
 }
 $active = 'pengguna';
@@ -71,6 +93,7 @@ render_top('Kelola Pengguna', $active);
   .flash-ok { background: #DCFCE7; color: #15803D; font-size: 0.82rem; font-weight: 700; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; }
 
   .suspend-float {
+    display: none;
     position: fixed;
     right: 28px;
     bottom: 24px;
@@ -138,7 +161,7 @@ render_top('Kelola Pengguna', $active);
               <td><?= htmlspecialchars($u['email']) ?></td>
               <td><?= htmlspecialchars($u['phone']) ?></td>
               <td><?= htmlspecialchars($u['rating']) ?></td>
-              <td><span class="st-pill <?= $sCls ?>"><?= htmlspecialchars($u['status']) ?></span></td>
+              <td><span class="st-pill <?= $sCls ?>"<?= $u['reason'] !== '' ? ' title="Alasan: ' . htmlspecialchars($u['reason']) . '"' : '' ?>><?= htmlspecialchars($u['status']) ?></span></td>
               <td>
                 <span class="act-links">
                   <button type="button" class="lnk-detail" onclick="alert('Detail <?= htmlspecialchars(addslashes($u['name'])) ?> · <?= htmlspecialchars($u['role']) ?> (<?= htmlspecialchars($u['email']) ?>)')">Detail</button>
@@ -164,15 +187,15 @@ render_top('Kelola Pengguna', $active);
 
   <form method="post" class="suspend-float" id="suspendFloatBox">
     <input type="hidden" name="action" value="suspend">
-    <input type="hidden" name="user_id" id="suspendUserId" value="1">
-    <h4 id="suspendTitle">Tangguhkan Budi Santoso</h4>
+    <input type="hidden" name="user_id" id="suspendUserId" value="">
+    <h4 id="suspendTitle">Tangguhkan pengguna</h4>
     <div class="sf-field">
       <label for="suspendUntil">Sampai tanggal</label>
-      <input type="text" id="suspendUntil" name="until" class="sf-input" value="04-12-2026" required>
+      <input type="date" id="suspendUntil" name="until" class="sf-input" required>
     </div>
     <div class="sf-field">
       <label for="suspendReason">Alasan</label>
-      <input type="text" id="suspendReason" name="reason" class="sf-input" value="Laporan #21 terbukti" required>
+      <input type="text" id="suspendReason" name="reason" class="sf-input" placeholder="Minimal 10 karakter" minlength="10" maxlength="500" required>
     </div>
     <div class="sf-btns">
       <button type="button" class="btn-sf-cancel" onclick="document.getElementById('suspendFloatBox').style.display='none'">Batal</button>
@@ -186,6 +209,11 @@ function openSuspendBox(id, name) {
   var box = document.getElementById('suspendFloatBox');
   document.getElementById('suspendUserId').value = id;
   document.getElementById('suspendTitle').textContent = 'Tangguhkan ' + name;
+  var until = document.getElementById('suspendUntil');
+  var besok = new Date(Date.now() + 86400000);
+  until.min = besok.getFullYear() + '-' + String(besok.getMonth() + 1).padStart(2, '0') + '-' + String(besok.getDate()).padStart(2, '0');
+  until.value = '';
+  document.getElementById('suspendReason').value = '';
   box.style.display = 'block';
 }
 (function(){
