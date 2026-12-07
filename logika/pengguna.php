@@ -27,13 +27,32 @@ function fotoDariBerkasPengguna(array $berkas): ?array
     return ($foto['error'] ?? null) === UPLOAD_ERR_NO_FILE ? null : $foto;
 }
 
-/** Service daftar: aturan pagination sebelum memanggil kueri. */
-function ambilDaftarPengguna(int $batas = 20, int $offset = 0): array
+const PERAN_FILTER_DAFTAR_PENGGUNA = ['penumpang', 'driver', 'admin'];
+
+/**
+ * Service daftar: aturan pagination dan filter peran sebelum memanggil kueri.
+ * Tiap baris memuat rata_rating (null = belum dinilai), jumlah_pesanan (penumpang) dan kendaraan aktif (driver).
+ */
+function ambilDaftarPengguna(int $batas = 20, int $offset = 0, ?string $peran = null): array
 {
     if ($batas < 1 || $batas > 100 || $offset < 0) {
         throw new InvalidArgumentException('Batas harus 1-100 dan offset tidak boleh negatif.');
     }
-    return daftarPengguna($batas, $offset);
+    if ($peran !== null && !in_array($peran, PERAN_FILTER_DAFTAR_PENGGUNA, true)) {
+        throw new InvalidArgumentException('peran harus penumpang, driver, atau admin.');
+    }
+    $daftar = daftarPengguna($batas, $offset, $peran);
+    foreach ($daftar as &$baris) {
+        $baris['rata_rating'] = $baris['rata_rating'] === null ? null : (float) $baris['rata_rating'];
+        $baris['jumlah_pesanan'] = $baris['jumlah_pesanan'] === null ? null : (int) $baris['jumlah_pesanan'];
+        $baris['kendaraan'] = $baris['kendaraan_plat'] === null ? null : [
+            'merek' => $baris['kendaraan_merek'], 'model' => $baris['kendaraan_model'],
+            'plat_nomor' => $baris['kendaraan_plat'], 'warna' => $baris['kendaraan_warna'],
+        ];
+        unset($baris['kendaraan_merek'], $baris['kendaraan_model'], $baris['kendaraan_plat'], $baris['kendaraan_warna']);
+    }
+    unset($baris);
+    return $daftar;
 }
 
 /** Service detail: gunakan exception agar bisa dipakai oleh API maupun view PHP. */

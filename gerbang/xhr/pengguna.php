@@ -52,7 +52,11 @@ try {
         if ($batas === false || $offset === false) {
             throw new InvalidArgumentException('batas dan offset harus bilangan bulat.');
         }
-        kirimJson(200, ['berhasil' => true, 'data' => ambilDaftarPengguna($batas, $offset)]);
+        $peran = $_GET['peran'] ?? null;
+        if ($peran !== null && !is_string($peran)) {
+            throw new InvalidArgumentException('peran harus berupa teks.');
+        }
+        kirimJson(200, ['berhasil' => true, 'data' => ambilDaftarPengguna($batas, $offset, $peran)]);
     }
 
     if (($metode === 'PUT' || $metode === 'DELETE') && $id === null) {

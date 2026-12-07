@@ -34,13 +34,31 @@ function kunciPenumpangAktif(int $id): bool
     return $perintah->fetchColumn() !== false;
 }
 
-function daftarPengguna(int $batas = 20, int $offset = 0): array
+// Kolom daftar pengguna diberi awalan tabel karena daftar juga menggabung kendaraan (foto_url dan dibuat_pada ada di keduanya).
+const KOLOM_DAFTAR_PENGGUNA = 'p.id_pengguna, p.nama, p.email, p.nomor_hp, p.peran, p.status_akun, p.foto_url, p.dibuat_pada, p.diperbarui_pada';
+
+/**
+ * Daftar pengguna, opsional hanya satu peran. Selain kolom akun, tiap baris memuat rata_rating (null bila belum pernah dinilai),
+ * jumlah_pesanan (hanya penumpang) dan kolom kendaraan_* dari kendaraan aktif (hanya driver); selain itu null.
+ */
+function daftarPengguna(int $batas = 20, int $offset = 0, ?string $peran = null): array
 {
     if ($batas < 1 || $batas > 100 || $offset < 0) {
         throw new InvalidArgumentException('Batas harus 1-100 dan offset tidak boleh negatif.');
     }
 
-    $perintah = koneksiDatabase()->prepare('SELECT ' . KOLOM_PENGGUNA_PUBLIK . ' FROM pengguna ORDER BY id_pengguna DESC LIMIT :batas OFFSET :offset');
+    $sql = 'SELECT ' . KOLOM_DAFTAR_PENGGUNA . ",
+        (SELECT v.rata_rata FROM v_rating_pengguna v WHERE v.id_pengguna = p.id_pengguna) AS rata_rating,
+        IF(p.peran = 'penumpang', (SELECT COUNT(*) FROM pesanan ps WHERE ps.id_penumpang = p.id_pengguna), NULL) AS jumlah_pesanan,
+        k.merek AS kendaraan_merek, k.model AS kendaraan_model, k.plat_nomor AS kendaraan_plat, k.warna AS kendaraan_warna
+        FROM pengguna p LEFT JOIN kendaraan k ON k.kunci_aktif = p.id_pengguna";
+    if ($peran !== null) {
+        $sql .= ' WHERE p.peran = :peran';
+    }
+    $perintah = koneksiDatabase()->prepare($sql . ' ORDER BY p.id_pengguna DESC LIMIT :batas OFFSET :offset');
+    if ($peran !== null) {
+        $perintah->bindValue(':peran', $peran);
+    }
     $perintah->bindValue(':batas', $batas, PDO::PARAM_INT);
     $perintah->bindValue(':offset', $offset, PDO::PARAM_INT);
     $perintah->execute();
