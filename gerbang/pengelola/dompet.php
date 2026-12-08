@@ -69,6 +69,8 @@ render_top('Dompet Driver', $active);
   .btn-confirm-tp { width: 100%; padding: 12px; border: none; border-radius: 11px; background: #00A896; color: #FFFFFF; font-size: 0.9rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 168, 150, 0.24); }
   .flash-ok { background: #DCFCE7; color: #15803D; font-size: 0.82rem; font-weight: 700; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; }
   @media (max-width: 920px) { .adw-grid { grid-template-columns: 1fr; } }
+  .btn-laporan-row{display:inline-block;margin-left:6px;padding:6px 12px;border:1px solid #00A896;border-radius:9px;color:#0F766E;background:#fff;font-size:.78rem;font-weight:700;text-decoration:none}
+  .btn-laporan-row:hover{background:#E6F7F5}
 </style>
 
 <main class="adw-wrap">
@@ -119,6 +121,7 @@ render_top('Dompet Driver', $active);
                     class="btn-topup-row <?= $idx === 0 ? 'active' : '' ?>"
                     onclick="selectDriverTopup(this, <?= (int)$w['id'] ?>, '<?= htmlspecialchars(addslashes($w['name'])) ?>', <?= (int)$w['balance'] ?>)"
                   >Top-up</button>
+                  <a class="btn-laporan-row" href="<?= base_url('pengelola/laporan-keuangan.php?id_driver=' . (int)$w['id']) ?>">Laporan</a>
                 </td>
               </tr>
             <?php endforeach; ?>

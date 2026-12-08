@@ -1,50 +1,50 @@
 <?php
 require_once dirname(__DIR__, 2) . '/includes/layout.php';
-require_login(['passenger', 'penumpang']);
+$pg = require_login(['penumpang']);
 
 $faq = [
   ['Cara memesan dan menawar harga', 'Pilih titik jemput dan tujuan di peta, atur harga dalam rentang wajar, lalu tekan Cari Driver. Tawar-menawar maksimal 3 ronde.'],
   ['Membatalkan pesanan', 'Buka menu Tawaran, lalu tolak semua tawaran atau tekan tombol batal sebelum driver tiba.'],
-  ['Pembayaran tunai', 'Saat ini tunai dan e-wallet tersedia. Kamu bisa mengubahnya langsung di halaman Pesan sebelum mencari driver.'],
+  ['Pembayaran hanya tunai', 'SATSET hanya mendukung pembayaran tunai langsung kepada driver setelah perjalanan selesai.'],
   ['Rating dan keamanan', 'Setelah perjalanan selesai, kamu bisa memberi rating 1–5 bintang untuk driver atau menggunakan fitur Laporkan jika ada kendala.'],
   ['Cara melapor masalah', 'Tekan tombol "+ Buat Laporan", pilih nomor pesanan dan kategori masalah, lalu kirim laporan untuk ditinjau tim kami.'],
 ];
 
-// DEMO: simpan laporan baru ke session; ganti dengan query database jika sudah siap
-if (empty($_SESSION['reports'])) {
-  $_SESSION['reports'] = [
-    ['order' => '#21', 'category' => 'Menunggu terlalu lama', 'date' => '25-11-2026', 'status' => 'Ditinjau', 'note' => ''],
-    ['order' => '#14', 'category' => 'Sengketa tarif', 'date' => '18-11-2026', 'status' => 'Selesai', 'note' => ''],
-    ['order' => '#9',  'category' => 'Perilaku tidak sopan', 'date' => '10-11-2026', 'status' => 'Ditolak', 'note' => ''],
-    ['order' => '#3',  'category' => 'Lainnya', 'date' => '02-11-2026', 'status' => 'Baru', 'note' => ''],
-  ];
-}
+$kategoriLabel = [
+  'tidak_membayar'                        => 'Tidak membayar',
+  'menunggu_terlalu_lama'                 => 'Menunggu terlalu lama',
+  'perilaku_tidak_sopan'                  => 'Perilaku tidak sopan',
+  'order_bermasalah'                      => 'Order bermasalah',
+  'sengketa_tarif'                        => 'Sengketa tarif',
+  'pembatalan'                            => 'Pembatalan',
+  'penumpang_atau_driver_tidak_ditemukan' => 'Tidak ditemukan',
+  'lainnya'                               => 'Lainnya',
+];
+$statusLabel = ['baru' => 'Baru', 'ditinjau' => 'Ditinjau', 'selesai' => 'Selesai', 'ditolak' => 'Ditolak'];
 
-$reportError = '';
-$reportSuccess = false;
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'create_report') {
-  $orderCode = trim($_POST['order_code'] ?? '');
-  $category  = trim($_POST['category'] ?? '');
-  $note      = trim($_POST['note'] ?? '');
-
-  if ($orderCode === '' || $category === '') {
-    $reportError = 'Nomor pesanan dan kategori wajib diisi.';
-  } else {
-    if ($orderCode[0] !== '#') {
-      $orderCode = '#' . $orderCode;
-    }
-    array_unshift($_SESSION['reports'], [
-      'order'    => $orderCode,
-      'category' => $category,
-      'date'     => date('d-m-Y'),
-      'status'   => 'Baru',
-      'note'     => $note,
-    ]);
-    $reportSuccess = true;
+// Laporan milik penumpang ini, langsung dari tabel laporan (FR-29, BR-28)
+$reports = [];
+try {
+  $stRep = koneksiDatabase()->prepare(
+    "SELECT id_pesanan, kategori, status, dibuat_pada FROM laporan
+     WHERE id_pelapor = ? ORDER BY dibuat_pada DESC, id_laporan DESC LIMIT 50"
+  );
+  $stRep->execute([(int)$pg['id_pengguna']]);
+  foreach ($stRep->fetchAll() as $r) {
+    $reports[] = [
+      'order'    => '#' . (int)$r['id_pesanan'],
+      'category' => $kategoriLabel[$r['kategori']] ?? $r['kategori'],
+      'date'     => date('d-m-Y', strtotime($r['dibuat_pada'])),
+      'status'   => $statusLabel[$r['status']] ?? ucfirst($r['status']),
+    ];
   }
+} catch (Throwable $e) {
+  error_log((string)$e);
 }
 
-$reports = $_SESSION['reports'];
+// Laporan dibuat di laporan.php, lalu redirect ke sini dengan ?reported=1
+$reportError   = '';
+$reportSuccess = (($_GET['reported'] ?? '') === '1');
 $active = 'bantuan';
 render_top('Bantuan', $active);
 ?>
@@ -116,7 +116,7 @@ render_top('Bantuan', $active);
           <h3 class="section-title">Laporan Saya</h3>
           <p class="section-sub">Pantau status laporan yang kamu kirim.</p>
         </div>
-        <button type="button" class="btn-add-report" id="btnToggleReport">+ Buat Laporan</button>
+        <a class="btn-add-report" href="<?= base_url('penumpang/laporan.php') ?>">+ Buat Laporan</a>
       </div>
 
       <?php if ($reportSuccess): ?>
@@ -126,32 +126,7 @@ render_top('Bantuan', $active);
         <div class="rep-alert-err"><?= htmlspecialchars($reportError) ?></div>
       <?php endif; ?>
 
-      <form method="post" class="report-form-box <?= $reportError ? 'open' : '' ?>" id="reportFormBox">
-        <input type="hidden" name="action" value="create_report">
-        <div class="report-form-grid">
-          <div class="report-field">
-            <label for="orderCode">Pesanan</label>
-            <input type="text" id="orderCode" name="order_code" placeholder="#22" required value="<?= htmlspecialchars($_POST['order_code'] ?? '') ?>">
-          </div>
-          <div class="report-field">
-            <label for="reportCategory">Kategori</label>
-            <select id="reportCategory" name="category" required>
-              <option value="Menunggu terlalu lama">Menunggu terlalu lama</option>
-              <option value="Sengketa tarif">Sengketa tarif</option>
-              <option value="Perilaku tidak sopan">Perilaku tidak sopan</option>
-              <option value="Lainnya">Lainnya</option>
-            </select>
-          </div>
-        </div>
-        <div class="report-field">
-          <label for="reportNote">Keterangan (opsional)</label>
-          <textarea id="reportNote" name="note" rows="2" placeholder="Ceritakan kendala yang dialami..."><?= htmlspecialchars($_POST['note'] ?? '') ?></textarea>
-        </div>
-        <div class="report-form-actions">
-          <button type="button" class="btn-cancel-report" id="btnCancelReport">Batal</button>
-          <button type="submit" class="btn-save-report">Kirim Laporan</button>
-        </div>
-      </form>
+      
 
       <div class="report-card">
         <div class="report-scroll">
@@ -165,6 +140,7 @@ render_top('Bantuan', $active);
               </tr>
             </thead>
             <tbody>
+              <?php if (!$reports): ?><tr><td colspan="4" style="text-align:center;color:#64748B;padding:18px">Belum ada laporan.</td></tr><?php endif; ?>
               <?php foreach ($reports as $rep):
                 $st = $rep['status'];
                 $stClass = match ($st) {

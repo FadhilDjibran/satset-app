@@ -18,7 +18,7 @@ try {
 }
 
 $active = 'beranda';
-render_top('Beranda Pengemudi', $active);
+render_top('Peta Pesanan', $active);
 ?>
 <main class="app">
   <aside class="panel">

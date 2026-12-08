@@ -35,7 +35,7 @@ render_top('Beranda', $active);
         <label class="loc">
           <span style="width:100%">
             <small>Catatan untuk driver (opsional)</small>
-            <input type="text" name="catatan" id="catatan" maxlength="200" placeholder="Patokan jemput, warna baju, dll. (Dilarang cantumkan no. HP)" autocomplete="off">
+            <input type="text" name="catatan" id="catatan" maxlength="150" placeholder="Patokan jemput, warna baju, dll. (Dilarang cantumkan no. HP)" autocomplete="off">
             <small id="catatanErr" style="color:#b91c1c;display:none;margin-top:4px">Catatan tidak boleh berisi nomor HP atau kontak.</small>
           </span>
         </label>

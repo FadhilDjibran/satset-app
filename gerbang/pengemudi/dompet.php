@@ -197,6 +197,11 @@ render_top('Dompet', $active);
 </style>
 
 <main class="wallet-wrap">
+  <style>.kx-tabs{display:flex;gap:6px;border-bottom:1px solid #E2ECEA;margin:0 0 16px}.kx-tab{padding:10px 18px;font-size:.88rem;font-weight:700;color:#64748B;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}.kx-tab.on{color:#0F766E;border-bottom-color:#00A896}</style>
+  <div class="kx-tabs">
+    <a class="kx-tab on" href="<?= base_url('pengemudi/dompet.php') ?>">Dompet</a>
+    <a class="kx-tab" href="<?= base_url('pengemudi/laporan-keuangan.php') ?>">Laporan Keuangan</a>
+  </div>
   <div class="wallet-grid">
     <!-- Kolom Kiri: Ringkasan Dompet -->
     <aside aria-label="Ringkasan Dompet">

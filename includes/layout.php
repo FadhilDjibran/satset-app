@@ -177,7 +177,7 @@ function nav_items($role){
     $folder = role_folder($role);
     if ($folder === 'pengemudi') {
         return [
-            'beranda'    => ['Beranda',    base_url('pengemudi/beranda.php'),    '🏠'],
+            'beranda'    => ['Peta Pesanan', base_url('pengemudi/beranda.php'),  '🗺️'],
             'searah'     => ['Searah',     base_url('pengemudi/searah.php'),     '🧭'],
             'perjalanan' => ['Perjalanan', base_url('pengemudi/perjalanan.php'), '🛵'],
             'dompet'     => ['Dompet',     base_url('pengemudi/dompet.php'),     '💰'],
@@ -190,9 +190,11 @@ function nav_items($role){
     if ($folder === 'pengelola') {
         return [
             'dasbor'   => ['Dasbor',   base_url('pengelola/dasbor.php'),   '📊'],
-            'pengguna' => ['Pengguna', base_url('pengelola/pengguna.php'), '👥'],
+            'kelola_penumpang' => ['Penumpang', base_url('pengelola/pengguna.php?peran=penumpang'), '👥'],
+            'kelola_driver'    => ['Driver',    base_url('pengelola/pengguna.php?peran=driver'),    '🛵'],
             'laporan'  => ['Laporan',  base_url('pengelola/laporan.php'),  '🚨'],
             'dompet'   => ['Dompet',   base_url('pengelola/dompet.php'),   '💰'],
+            'penghasilan' => ['Penghasilan', base_url('pengelola/penghasilan.php'), '📈'],
             'riwayat'  => ['Riwayat',  base_url('pengelola/riwayat.php'),  '🕘'],
             'bantuan'  => ['Bantuan',  base_url('pengelola/bantuan.php'),  '❓'],
             'profil'   => ['Profil',   base_url('pengelola/profil.php'),   '👤'],
@@ -201,7 +203,6 @@ function nav_items($role){
     // Default: penumpang
     return [
         'beranda'    => ['Beranda',    base_url('penumpang/beranda.php'),    '🏠'],
-        'pesan'      => ['Pesan',      base_url('penumpang/pesan.php'),      '🧭'],
         'tawaran'    => ['Tawaran',    base_url('penumpang/tawaran.php'),    '🛵'],
         'perjalanan' => ['Perjalanan', base_url('penumpang/perjalanan.php'), '📍'],
         'riwayat'    => ['Riwayat',    base_url('penumpang/riwayat.php'),    '🕘'],
