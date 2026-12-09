@@ -46,7 +46,7 @@ function buatPesananPenumpang(int $idPenumpang, array $input): array
         'jemput_alamat' => validasiTeksPesanan($input['jemput_alamat'] ?? null, 'jemput_alamat', 255),
         'tujuan_alamat' => validasiTeksPesanan($input['tujuan_alamat'] ?? null, 'tujuan_alamat', 255),
         'harga_ajuan' => validasiBilanganPesanan($input['harga_ajuan'] ?? null, 'harga_ajuan', 1, 2147483647),
-        'catatan' => validasiTeksPesanan($input['catatan'] ?? null, 'catatan', 150),
+        'catatan' => validasiCatatanPesanan($input['catatan'] ?? null),
     ];
 
     if (prosesKedaluwarsaPesananPenumpang($idPenumpang)) {
@@ -193,7 +193,7 @@ function simpanCatatanPesananPenumpang(int $idPenumpang, int $idPesanan, array $
     if (array_keys($input) !== ['catatan']) {
         throw new InvalidArgumentException('Kirim hanya field catatan. Gunakan null untuk mengosongkannya.');
     }
-    $catatan = validasiTeksPesanan($input['catatan'], 'catatan', 150);
+    $catatan = validasiCatatanPesanan($input['catatan']);
     return perubahanPesananPenumpang($idPenumpang, $idPesanan, static function (int $id) use ($catatan): void {
         ubahCatatanPesanan($id, $catatan);
     });
@@ -314,6 +314,25 @@ function validasiTeksPesanan(mixed $nilai, string $kolom, int $maks): ?string
         throw new InvalidArgumentException("{$kolom} harus berupa teks UTF-8 maksimal {$maks} karakter atau null.");
     }
     return $nilai;
+}
+
+/** BR-32 dan BR-34: maksimal 150 karakter, tanpa nomor telepon atau kontak pribadi. */
+function validasiCatatanPesanan(mixed $nilai): ?string
+{
+    $catatan = validasiTeksPesanan($nilai, 'catatan', 150);
+    if ($catatan !== null && mengandungKontakPribadi($catatan)) {
+        throw new InvalidArgumentException('Catatan tidak boleh berisi nomor telepon atau kontak pribadi.');
+    }
+    return $catatan;
+}
+
+/** Kata umum seperti "nomor" sengaja dibolehkan karena dipakai untuk patokan ("rumah nomor 12"). */
+function mengandungKontakPribadi(string $teks): bool
+{
+    // Nomor sering dipisah spasi, titik, atau strip, jadi pemisah dibuang sebelum mencari deretan angka.
+    $rapat = preg_replace('/[\s\-().]/u', '', $teks);
+    return preg_match('/(?:\+?62|0)8\d{7,11}|\d{9,}/', $rapat) === 1
+        || preg_match('/\b(?:wa|whatsapp|telegram|instagram)\b|(?:^|\s)@[a-z0-9._]{3,}/iu', $teks) === 1;
 }
 
 function validasiBilanganPesanan(mixed $nilai, string $kolom, int $min, int $maks): int
