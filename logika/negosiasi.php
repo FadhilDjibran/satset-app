@@ -8,6 +8,7 @@
  */
 
 require_once __DIR__ . '/pesanan.php';
+require_once __DIR__ . '/../kueri/kueri_dompet.php';
 
 /** Identitas berasal dari sesi yang sudah diautentikasi oleh pemanggil. */
 function kirimTawaran(int $idPengguna, string $peran, array $input): array
@@ -95,6 +96,10 @@ function kirimTawaran(int $idPengguna, string $peran, array $input): array
                     throw new RuntimeException('Rentang harga pesanan tidak tersedia.');
                 }
                 throw new InvalidArgumentException("harga harus antara Rp{$detail['harga_min']} dan Rp{$detail['harga_maks']}.");
+            }
+            // BR-24: driver tidak boleh menawar atau mengambil pesanan yang komisinya melebihi saldo.
+            if ($menerima || ($peran === 'driver' && $harga !== null)) {
+                wajibSaldoCukupKomisi($idDriver, $menerima ? ($terbaru['harga'] ?? $pesanan['harga_ajuan']) : $harga, $peran);
             }
             if ($menerima) {
                 if ($idKendaraan === null) {
@@ -235,6 +240,26 @@ function pantauTawaran(int $idPengguna, string $peran, int $idPesanan): array
 
 function catatKomisiKesepakatan(int $idPesanan, int $harga): void
 {
+    [$persen, $komisi] = hitungKomisi($harga);
+    simpanKomisiKesepakatan($idPesanan, $persen, $komisi, $harga - $komisi);
+}
+
+/** Dipanggil dalam transaksi negosiasi, sebelum tawaran disimpan atau pesanan ditetapkan. */
+function wajibSaldoCukupKomisi(int $idDriver, int $harga, string $peran): void
+{
+    [, $komisi] = hitungKomisi($harga);
+    $dompet = kunciDompetDriver($idDriver);
+    if ($komisi > 0 && ($dompet === null || $dompet['saldo'] < $komisi)) {
+        // Penumpang tidak diberi tahu soal saldo driver.
+        throw new KonflikPesanan($peran === 'driver'
+            ? "Saldo dompet tidak cukup untuk komisi Rp{$komisi}. Minta top-up ke pengelola."
+            : 'Driver belum dapat mengambil pesanan ini. Pilih tawaran lain.');
+    }
+}
+
+/** Persentase dari pengaturan dan nominal komisi (dibulatkan ke rupiah terdekat) untuk satu harga. */
+function hitungKomisi(int $harga): array
+{
     $persen = ambilNilaiPengaturan('persen_komisi');
     if ($persen === null || !preg_match('/^\d+(?:\.\d{1,2})?$/D', $persen)) {
         throw new RuntimeException('Pengaturan persen_komisi tidak valid.');
@@ -247,8 +272,7 @@ function catatKomisiKesepakatan(int $idPesanan, int $harga): void
     if ($basisPoin > 10000) {
         throw new RuntimeException('Persentase komisi melebihi 100.');
     }
-    $komisi = intdiv($harga * $basisPoin + 5000, 10000);
-    simpanKomisiKesepakatan($idPesanan, $persen, $komisi, $harga - $komisi);
+    return [$persen, intdiv($harga * $basisPoin + 5000, 10000)];
 }
 
 function sajikanTawaran(array $baris): array
