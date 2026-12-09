@@ -3,7 +3,7 @@
  * Registrasi, login, sesi, dan pembatasan peran.
  * Modul : Akun
  * Peran : Semua
- * FR    : FR-01, FR-02, FR-03, FR-04 (+ atur ulang kata sandi, di luar FR)
+ * FR    : FR-01, FR-02, FR-03, FR-04
  * BR    : BR-01, BR-02, BR-04
  */
 
@@ -83,76 +83,4 @@ function loginPengguna(array $data): ?array
         'csrf_token' => bin2hex(random_bytes(32)),
     ];
     return ['pengguna' => cariPengguna((int) $akun['id_pengguna']), 'csrf_token' => $_SESSION['csrf_token']];
-}
-
-// ---------------------------------------------------------------------
-// Atur ulang kata sandi: minta tautan -> buka tautan -> sandi baru.
-// ---------------------------------------------------------------------
-
-const MASA_BERLAKU_RESET_MENIT = 30;
-const BATAS_PERMINTAAN_RESET_PER_JAM = 3;
-
-class TokenResetTidakSah extends RuntimeException
-{
-}
-
-/**
- * Buat tautan atur ulang untuk email ini. Selalu diam jika email tidak terdaftar atau
- * permintaan terlalu sering, supaya pemanggil tidak bisa menebak email yang terdaftar.
- * Mengembalikan tautan hanya bila APP_ENV=lokal (untuk uji tanpa server email).
- */
-function mintaResetSandi(string $email): ?string
-{
-    $email = trim($email);
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        throw new InvalidArgumentException('Masukkan email yang valid.');
-    }
-    $akun = cariPenggunaUntukReset($email);
-    if ($akun === null || hitungPermintaanReset((int) $akun['id_pengguna'], 60) >= BATAS_PERMINTAAN_RESET_PER_JAM) {
-        return null;
-    }
-
-    $token = bin2hex(random_bytes(32));
-    dalamTransaksiDatabase(static function () use ($akun, $token): void {
-        hanguskanTokenReset((int) $akun['id_pengguna']);
-        tambahTokenReset((int) $akun['id_pengguna'], hash('sha256', $token), MASA_BERLAKU_RESET_MENIT);
-    });
-
-    $tautan = rtrim((string) (konfigurasiEnv('APP_URL') ?? ''), '/') . '/akses/reset-sandi.php?token=' . $token;
-    $isi = "Halo {$akun['nama']},\n\nKami menerima permintaan atur ulang kata sandi SATSET. Buka tautan berikut dalam "
-        . MASA_BERLAKU_RESET_MENIT . " menit:\n{$tautan}\n\nJika bukan kamu yang meminta, abaikan email ini.";
-    $terkirim = @mail($akun['email'], 'Atur ulang kata sandi SATSET', $isi, "Content-Type: text/plain; charset=UTF-8\r\nFrom: SATSET <no-reply@satset.local>");
-    if (!$terkirim) {
-        error_log('Email atur ulang sandi gagal dikirim (mail() belum dikonfigurasi?).');
-    }
-    return konfigurasiEnv('APP_ENV') === 'lokal' ? $tautan : null;
-}
-
-/** True jika token masih sah; dipakai halaman reset untuk menampilkan form. */
-function tokenResetMasihSah(string $token): bool
-{
-    return preg_match('/^[0-9a-f]{64}$/', $token) === 1 && cariTokenResetSah(hash('sha256', $token)) !== null;
-}
-
-/** Ganti kata sandi dengan token sekali pakai; semua token pengguna itu dihanguskan. */
-function aturUlangSandi(string $token, string $sandiBaru, string $konfirmasi): void
-{
-    if ($sandiBaru !== $konfirmasi) {
-        throw new InvalidArgumentException('Konfirmasi kata sandi tidak sama.');
-    }
-    if (strlen($sandiBaru) < 8 || strlen($sandiBaru) > 72) {
-        throw new InvalidArgumentException('Kata sandi harus 8-72 karakter.');
-    }
-    if (preg_match('/^[0-9a-f]{64}$/', $token) !== 1) {
-        throw new TokenResetTidakSah('Tautan atur ulang tidak valid atau sudah kedaluwarsa.');
-    }
-    dalamTransaksiDatabase(static function () use ($token, $sandiBaru): void {
-        $reset = cariTokenResetSah(hash('sha256', $token), true);
-        if ($reset === null) {
-            throw new TokenResetTidakSah('Tautan atur ulang tidak valid atau sudah kedaluwarsa.');
-        }
-        ubahPengguna((int) $reset['id_pengguna'], ['kata_sandi_hash' => password_hash($sandiBaru, PASSWORD_DEFAULT)]);
-        tandaiTokenResetDipakai((int) $reset['id_reset']);
-        hanguskanTokenReset((int) $reset['id_pengguna']);
-    });
 }
