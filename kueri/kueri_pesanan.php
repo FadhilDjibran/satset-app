@@ -39,13 +39,14 @@ function adaPesananAktifDriver(int $idDriver): bool
 
 function cariPesananSekitar(float $lat, float $lng, float $radiusKm, int $batas, int $offset, ?int $idPesanan = null): array
 {
+    // BR-33: catatan sengaja tidak diambil di sini; hanya driver yang tawarannya disepakati yang melihatnya.
     // Haversine memakai radius bumi rata-rata dalam km. Batasi argumen ASIN untuk galat pembulatan.
     $detail = $idPesanan === null ? '' : ', p.maks_ronde, u.status_akun AS status_penumpang, d.rute_geojson, u.nama AS nama_penumpang, u.foto_url AS foto_penumpang';
     $gabungPenumpang = $idPesanan === null ? '' : 'JOIN pengguna u ON u.id_pengguna = p.id_penumpang';
     $filterId = $idPesanan === null ? '' : 'AND p.id_pesanan = :id';
     $sql = "SELECT kandidat.* FROM (
         SELECT p.id_pesanan, p.jemput_lat, p.jemput_lng, p.jemput_alamat, p.tujuan_lat, p.tujuan_lng,
-               p.tujuan_alamat, p.harga_ajuan, p.catatan, p.status, p.batas_waktu, p.dibuat_pada,
+               p.tujuan_alamat, p.harga_ajuan, p.status, p.batas_waktu, p.dibuat_pada,
                TIMESTAMPDIFF(SECOND, CURRENT_TIMESTAMP, p.batas_waktu) AS sisa_detik,
                (SELECT v.rata_rata FROM v_rating_pengguna v WHERE v.id_pengguna = p.id_penumpang) AS rata_rating_penumpang,
                d.jarak_km, d.estimasi_menit, d.tarif_rekomendasi, d.harga_min, d.harga_maks,
