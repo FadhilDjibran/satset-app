@@ -86,7 +86,10 @@ render_top('Bantuan', $active);
   .rep-baru { background: #FEF3C7; color: #B45309; }
   .rep-alert-ok { font-size: 0.8rem; color: #15803D; font-weight: 600; margin-bottom: 10px; }
   .rep-alert-err { font-size: 0.8rem; color: #DC2626; font-weight: 600; margin-bottom: 10px; }
-  @media (max-width: 920px) { .help-grid { grid-template-columns: 1fr; } .report-form-grid { grid-template-columns: 1fr; } }
+    .help-grid > section { min-width: 0; }
+  .report-card { max-width: 100%; }
+  @media (max-width: 920px) { .help-grid { grid-template-columns: minmax(0, 1fr); } .report-form-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .help-wrap { padding: 20px 14px 40px; } .report-table thead th, .report-table tbody td { padding: 12px 12px; } }
 </style>
 
 <main class="help-wrap">

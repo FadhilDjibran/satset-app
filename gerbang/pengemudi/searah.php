@@ -59,6 +59,9 @@ if (($_GET['ajax'] ?? '') === 'pesanan') {
     $rows = $st->fetchAll();
 
     $hasil = [];
+    // Toleransi radius jemput khusus Mode Searah: 2,5x dari radius normal
+    $radiusSearahKm = $radiusCariKm * 2.5;
+
     foreach ($rows as $r) {
         $jLat = (float)$r['jemput_lat'];
         $jLng = (float)$r['jemput_lng'];
@@ -66,15 +69,16 @@ if (($_GET['ajax'] ?? '') === 'pesanan') {
         $tLng = (float)$r['tujuan_lng'];
 
         $jarakKeJemput = $haversineKm($dLat, $dLng, $jLat, $jLng);
-        if (!$tampilkanSemua && $jarakKeJemput > ($radiusCariKm * 2.5)) {
+        // Saat mode searah aktif (!$tampilkanSemua), izinkan jarak jemput hingga 2,5x radius
+        if (!$tampilkanSemua && $jarakKeJemput > $radiusSearahKm) {
             continue;
         }
 
-        // Filter searah (BR-16): tujuan pesanan lebih dekat ke titik pulang dibanding posisi driver saat ini
+        // Filter searah (BR-16): jarak tujuan ke titik pulang < jarak titik jemput ke titik pulang
         if (!$tampilkanSemua && $hLat !== null && $hLng !== null) {
-            $driverKePulang = $haversineKm($dLat, $dLng, $hLat, $hLng);
+            $jemputKePulang = $haversineKm($jLat, $jLng, $hLat, $hLng);
             $tujuanKePulang = $haversineKm($tLat, $tLng, $hLat, $hLng);
-            if ($tujuanKePulang >= $driverKePulang) {
+            if ($tujuanKePulang >= $jemputKePulang) {
                 continue;
             }
         }

@@ -120,7 +120,7 @@
         '<div class="offer-top">' +
         '<span class="avatar lg">' + S.esc((namaDrv || 'D').slice(0, 2).toUpperCase()) + '</span>' +
         '<div class="who"><b>' + S.esc(namaDrv) + '</b>' + (meta ? '<small>' + S.esc(meta) + '</small>' : '') + '</div>' +
-        '<div class="amt"><b>' + S.rupiah(harga) + '</b><small class="tag">' + tag + '</small></div>' +
+        '<div class="amt"><b>' + S.rupiah(harga) + '</b><small class="tag">' + tag + '</small>' + (t.tawaran_terakhir ? '<small class="tag-last">Tawaran terakhir</small>' : '') + '</div>' +
         '</div>';
 
       if (aksi.length) {

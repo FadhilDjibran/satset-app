@@ -47,6 +47,8 @@ $veh = [
     'photo' => $k['foto_url'] ?? '',
 ];
 
+$dataLengkap = ($veh['model'] !== '' && trim($veh['plate']) !== '' && trim($veh['color']) !== '');
+
 $active = 'kendaraan';
 render_top('Kendaraan', $active);
 ?>
@@ -79,9 +81,11 @@ render_top('Kendaraan', $active);
 </style>
 
 <main class="veh-wrap">
-  <div class="veh-notice">
-    <b>Lengkapi data kendaraan agar bisa online.</b> Hanya kendaraan roda 4 yang diterima.
-  </div>
+  <?php if (!$dataLengkap): ?>
+    <div class="veh-notice">
+      <b>Lengkapi data kendaraan agar bisa online.</b> Hanya kendaraan roda 4 yang diterima.
+    </div>
+  <?php endif; ?>
 
   <div class="veh-content-box">
     <h2 class="veh-heading">Data Kendaraan</h2>

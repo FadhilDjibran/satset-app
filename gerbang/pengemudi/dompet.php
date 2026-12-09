@@ -35,14 +35,19 @@ render_top('Dompet', $active);
 <style>
   .wallet-wrap {
     max-width: 1180px;
+    width: 100%;
+    box-sizing: border-box;
     margin: 0 auto;
     padding: 32px 24px 56px;
   }
   .wallet-grid {
     display: grid;
-    grid-template-columns: 300px 1fr;
+    grid-template-columns: 300px minmax(0, 1fr);
     gap: 32px;
     align-items: start;
+  }
+  .wallet-grid > * {
+    min-width: 0;
   }
   .wallet-left-title {
     margin: 0;
@@ -74,6 +79,7 @@ render_top('Dompet', $active);
     font-weight: 800;
     line-height: 1.15;
     margin-bottom: 14px;
+    word-break: break-word;
   }
   .balance-hero-note {
     font-size: 0.74rem;
@@ -82,7 +88,7 @@ render_top('Dompet', $active);
   }
   .stats-pair {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
     margin-bottom: 14px;
   }
@@ -91,6 +97,7 @@ render_top('Dompet', $active);
     border: 1px solid #E2ECEA;
     border-radius: 14px;
     padding: 14px 14px;
+    min-width: 0;
   }
   .mini-stat-lbl {
     font-size: 0.74rem;
@@ -126,10 +133,12 @@ render_top('Dompet', $active);
     border-radius: 12px;
     overflow: hidden;
     box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    max-width: 100%;
   }
   .tx-scroll {
     width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .tx-table {
     width: 100%;
@@ -191,13 +200,22 @@ render_top('Dompet', $active);
   }
   @media (max-width: 920px) {
     .wallet-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+  }
+  @media (max-width: 520px) {
+    .wallet-wrap {
+      padding: 20px 14px 48px;
+    }
+    .stats-pair {
       grid-template-columns: 1fr;
     }
   }
 </style>
 
 <main class="wallet-wrap">
-  <style>.kx-tabs{display:flex;gap:6px;border-bottom:1px solid #E2ECEA;margin:0 0 16px}.kx-tab{padding:10px 18px;font-size:.88rem;font-weight:700;color:#64748B;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}.kx-tab.on{color:#0F766E;border-bottom-color:#00A896}</style>
+  <style>.kx-tabs{display:flex;gap:6px;border-bottom:1px solid #E2ECEA;margin:0 0 16px;overflow-x:auto}.kx-tab{padding:10px 18px;font-size:.88rem;font-weight:700;color:#64748B;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}.kx-tab.on{color:#0F766E;border-bottom-color:#00A896}</style>
   <div class="kx-tabs">
     <a class="kx-tab on" href="<?= base_url('pengemudi/dompet.php') ?>">Dompet</a>
     <a class="kx-tab" href="<?= base_url('pengemudi/laporan-keuangan.php') ?>">Laporan Keuangan</a>

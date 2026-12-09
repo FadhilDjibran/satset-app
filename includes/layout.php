@@ -256,15 +256,49 @@ if(!h.has('X-CSRF-Token'))h.set('X-CSRF-Token',t);o.headers=h;}return f.call(thi
 <?php
 }
 
+function nav_utama_hp($folder){
+    // Item yang tampil langsung di menu bawah HP; sisanya masuk tombol "Lainnya".
+    return match($folder){
+        'pengemudi' => ['beranda', 'searah', 'perjalanan', 'dompet'],
+        'pengelola' => ['dasbor', 'laporan', 'penghasilan', 'dompet'],
+        default     => ['beranda', 'tawaran', 'perjalanan', 'riwayat'],
+    };
+}
+
 function render_bottom($script = '', $active = ''){
     $u = $_SESSION['user'] ?? null;
-    if ($u): $role = $u['role']; ?>
-<nav class="bottom-nav">
-  <?php foreach (nav_items($role) as $k => $it): ?>
+    if ($u): $role = $u['role'];
+        $items = nav_items($role);
+        $utama = nav_utama_hp(role_folder($role));
+        $lain = array_diff_key($items, array_flip($utama));
+        $lainAktif = isset($lain[$active]);
+?>
+<nav class="bottom-nav" id="bottomNav">
+  <?php foreach ($utama as $k): if (!isset($items[$k])) continue; $it = $items[$k]; ?>
+    <a href="<?= $it[1] ?>" class="<?= $active===$k?'on':'' ?>"><span><?= $it[2] ?></span><?= $it[0] ?></a>
+  <?php endforeach; ?>
+  <button type="button" class="bn-more <?= $lainAktif?'on':'' ?>" id="bnMore" aria-expanded="false" aria-controls="bnSheet"><span>⋯</span>Lainnya</button>
+</nav>
+<div class="bn-sheet" id="bnSheet" hidden>
+  <?php foreach ($lain as $k => $it): ?>
     <a href="<?= $it[1] ?>" class="<?= $active===$k?'on':'' ?>"><span><?= $it[2] ?></span><?= $it[0] ?></a>
   <?php endforeach; ?>
   <a href="<?= base_url('akses/keluar.php') ?>"><span>🚪</span>Keluar</a>
-</nav>
+</div>
+<script>
+(function () {
+  var b = document.getElementById('bnMore'), sh = document.getElementById('bnSheet');
+  if (!b || !sh) return;
+  function tutup() { sh.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+  b.addEventListener('click', function (e) {
+    e.stopPropagation();
+    sh.hidden = !sh.hidden;
+    b.setAttribute('aria-expanded', sh.hidden ? 'false' : 'true');
+  });
+  document.addEventListener('click', function (e) { if (!sh.contains(e.target)) tutup(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') tutup(); });
+})();
+</script>
 <?php endif; ?>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="<?= base_url('statis/skrip/api.js') ?>"></script>

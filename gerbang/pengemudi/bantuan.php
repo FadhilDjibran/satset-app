@@ -3,11 +3,12 @@ require_once dirname(__DIR__, 2) . '/includes/layout.php';
 $pg = require_login(['driver', 'pengemudi']);
 
 $faq = [
-  ['Cara memesan dan menawar harga', 'Pilih titik jemput dan tujuan di peta, atur harga dalam rentang wajar, lalu tekan Cari Driver. Tawar-menawar maksimal 3 ronde.'],
-  ['Membatalkan pesanan', 'Buka menu Tawaran, lalu tolak semua tawaran atau tekan tombol batal sebelum driver tiba.'],
-  ['Pembayaran hanya tunai', 'Saat ini SATSET hanya mendukung pembayaran tunai secara langsung kepada pengemudi setelah perjalanan selesai. Pastikan menyiapkan uang tunai sesuai harga yang disepakati.'],
-  ['Rating dan keamanan', 'Setelah perjalanan selesai, kamu bisa memberi rating 1–5 bintang untuk driver atau menggunakan fitur Laporkan jika ada kendala.'],
-  ['Cara melapor masalah', 'Tekan tombol "+ Buat Laporan", pilih nomor pesanan dan kategori masalah, lalu kirim laporan untuk ditinjau tim kami.'],
+  ['Cara online dan menerima pesanan', 'Buka Beranda, nyalakan saklar Online, lalu izinkan akses lokasi. Pastikan kamu punya kendaraan aktif dan tidak sedang menjalankan pesanan lain. Pesanan di sekitarmu akan muncul otomatis dalam radius yang diatur sistem.'],
+  ['Menawar harga', 'Pada kartu pesanan, pilih +2.000, +5.000, atau Terima harga penumpang. Kalau penumpang menawar balik, kamu bisa Terima, Tolak, atau Tawar balik. Tawar-menawar maksimal 3 ronde dan seluruh negosiasi dibatasi 120 detik. Tawaran ronde terakhir hanya bisa diterima atau ditolak.'],
+  ['Memakai Mode Searah', 'Buka menu Searah, isi titik pulangmu, lalu aktifkan. Yang tampil hanya pesanan yang tujuannya lebih dekat ke titik pulang dibanding titik jemputnya. Mode mati otomatis saat kamu tiba di titik pulang, atau matikan sendiri lewat tombol di halaman itu.'],
+  ['Top-up dompet dan komisi', 'Top-up saldo dilakukan lewat admin (simulasi). Hubungi admin, lalu cek saldo dan riwayatnya di menu Dompet. Komisi dipotong dari saldo saat perjalanan selesai. Kalau saldo kurang dari komisi suatu pesanan, kamu tidak bisa menawar atau menerima pesanan itu. Komisi yang tertunda otomatis dipotong setelah saldo ditambah.'],
+  ['Pembayaran hanya tunai', 'SATSET hanya mendukung pembayaran tunai langsung dari penumpang setelah perjalanan selesai, sesuai harga yang disepakati.'],
+  ['Cara melapor masalah', 'Tekan tombol "+ Buat Laporan", pilih nomor pesanan dan kategori masalah, lalu kirim untuk ditinjau admin. Pembatalan oleh penumpang setelah harga disepakati tercatat otomatis sebagai laporan.'],
 ];
 
 $kategoriLabel = [
@@ -80,7 +81,10 @@ render_top('Bantuan Pengemudi', $active);
   .rep-ditolak { background: #FEE2E2; color: #B91C1C; }
   .rep-baru { background: #FEF3C7; color: #B45309; }
   .rep-alert-ok { font-size: 0.8rem; color: #15803D; font-weight: 600; margin-bottom: 10px; }
-  @media (max-width: 920px) { .help-grid { grid-template-columns: 1fr; } }
+  .help-grid > section { min-width: 0; }
+  .report-card { max-width: 100%; }
+  @media (max-width: 920px) { .help-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) { .help-wrap { padding: 20px 14px 40px; } .report-table thead th, .report-table tbody td { padding: 12px 12px; } }
 </style>
 
 <main class="help-wrap">

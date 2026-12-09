@@ -192,6 +192,32 @@
     });
   }
 
+
+  // Timer sisa waktu pesanan: dihitung dari batas yang diterima server, jadi tetap mundur antar-polling.
+  var batasWaktu = {}, totalWaktu = {};
+  function catatBatas(list) {
+    var now = Date.now();
+    (list || []).forEach(function (o) {
+      var s = Math.max(0, Number(o.sisa_detik) || 0);
+      batasWaktu[o.id_pesanan] = now + s * 1000;
+      totalWaktu[o.id_pesanan] = Math.max(totalWaktu[o.id_pesanan] || 120, s);
+    });
+  }
+  function sisaDetik(id) {
+    return Math.max(0, Math.round(((batasWaktu[id] || 0) - Date.now()) / 1000));
+  }
+  function fmtSisa(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  function labelTerakhir(t) { return t && t.tawaran_terakhir ? '<small class="tag-last">Tawaran terakhir</small>' : ''; }
+  setInterval(function () {
+    var els = document.querySelectorAll('[data-sisa-id]');
+    for (var i = 0; i < els.length; i++) {
+      var id = els[i].getAttribute('data-sisa-id'), s = sisaDetik(id);
+      var tx = els[i].querySelector('.sisa-txt'), bar = els[i].querySelector('.sisa-bar');
+      if (tx) tx.textContent = s > 0 ? fmtSisa(s) : 'habis';
+      if (bar) bar.style.width = Math.max(0, Math.min(100, s / (totalWaktu[id] || 120) * 100)) + '%';
+    }
+  }, 1000);
+
   function nama1(o) { return o.jemput_alamat || (Number(o.jemput_lat).toFixed(4) + ', ' + Number(o.jemput_lng).toFixed(4)); }
   function nama2(o) { return o.tujuan_alamat || (Number(o.tujuan_lat).toFixed(4) + ', ' + Number(o.tujuan_lng).toFixed(4)); }
 
@@ -199,7 +225,7 @@
     var pr = pair[o.id_pesanan], t = pr && pr.tawaran_terbaru, aksi = pr ? (pr.aksi_diizinkan || []) : null;
     var harga = t ? t.harga : o.harga_ajuan;
     var tag = !t ? 'Harga penumpang' : (t.pengaju === 'driver' ? 'Tawaranmu' : 'Tawar balik penumpang');
-    var sisa = Math.max(0, Number(o.sisa_detik) || 0);
+    var sisa = sisaDetik(o.id_pesanan);
 
     var namaPnp = o.nama_penumpang || ('Penumpang #' + o.id_pesanan);
     var ratingRaw = Number(o.rata_rating_penumpang || 0);
@@ -210,14 +236,15 @@
       '<div class="offer-top"><span class="avatar lg">' + S.esc(namaPnp.slice(0, 2).toUpperCase()) + '</span>' +
       '<div class="who"><b>' + S.esc(namaPnp) + ' · <span style="color:#0f766e;font-weight:700">' + ratingBadge + '</span></b>' +
       '<small>' + o.jarak_ke_jemput_km + ' km dari kamu · ' + o.jarak_km + ' km · ± ' + o.estimasi_menit + ' mnt</small></div>' +
-      '<div class="amt"><b>' + S.rupiah(harga) + '</b><small class="tag">' + tag + '</small></div></div>' +
+      '<div class="amt"><b>' + S.rupiah(harga) + '</b><small class="tag">' + tag + '</small>' + labelTerakhir(t) + '</div></div>' +
       '<div class="trip"><small><i class="dot a"></i>' + S.esc(nama1(o)) + '</small><small><i class="dot b"></i>' + S.esc(nama2(o)) + '</small></div>' +
       '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
         '<span>Tarif: <b>' + S.rupiah(rincian.harga) + '</b></span>' +
         '<span>Komisi: <b style="color:#b91c1c">−' + S.rupiah(rincian.komisi) + '</b></span>' +
         '<span>Bersih: <b style="color:#0f766e">' + S.rupiah(rincian.bersih) + '</b></span>' +
       '</div>' +
-      '<small class="muted">Sisa waktu ' + Math.floor(sisa / 60) + ':' + ('0' + (sisa % 60)).slice(-2) + ' · rentang ' + S.rupiah(o.harga_min) + ' – ' + S.rupiah(o.harga_maks) + '</small>';
+      '<div data-sisa-id="' + o.id_pesanan + '"><small class="muted">Sisa waktu <b class="sisa-txt">' + fmtSisa(sisa) + '</b> · rentang ' + S.rupiah(o.harga_min) + ' – ' + S.rupiah(o.harga_maks) + '</small>' +
+      '<div class="progress sisa-progress"><i class="sisa-bar" style="animation:none;width:' + Math.max(0, Math.min(100, sisa / (totalWaktu[o.id_pesanan] || 120) * 100)) + '%"></i></div></div>';
 
     if (!pr) {
       var d2 = Number(o.harga_ajuan) + 2000, d5 = Number(o.harga_ajuan) + 5000;
@@ -303,6 +330,7 @@
       .then(function (r) { return r.json(); })
       .then(function (res) {
         orders = (res && Array.isArray(res.data)) ? res.data : [];
+        catatBatas(orders);
         return Promise.all(orders.map(function (o) {
           var id = o.id_pesanan;
           var hargaAktif = (pair[id] && pair[id].tawaran_terbaru) ? pair[id].tawaran_terbaru.harga : o.harga_ajuan;

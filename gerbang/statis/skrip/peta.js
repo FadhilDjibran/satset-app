@@ -20,7 +20,8 @@
     var bersih = teks.replace(/[\s\-().]/g, '');
     if (/(?:\+?62|0)8\d{7,11}/.test(bersih)) return true;
     if (/\d{9,}/.test(bersih)) return true;
-    if (/\b(?:wa|whatsapp|telp|telepon|hp|no\s*hp|nomor|hubungi|call|line|telegram|tele|ig|instagram)\b/i.test(teks)) return true;
+    // Samakan dengan server (mengandungKontakPribadi): kata umum seperti "nomor" dibolehkan untuk patokan ("rumah nomor 12").
+    if (/\b(?:wa|whatsapp|telegram|instagram)\b/i.test(teks)) return true;
     if (/(?:^|\s)@[a-z0-9._]{3,}/i.test(teks)) return true;
     return false;
   }
